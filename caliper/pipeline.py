@@ -151,10 +151,20 @@ class InspectionPipeline:
         5. Evaluate GD&T specification rules
         6. Cluster out-of-tolerance defect regions
         7. Compute quality disposition decision
+
+        Raises:
+            ValueError: The scan has no usable points or the reference mesh is empty.
         """
+        if len(scan) == 0:
+            raise ValueError("The scan contains no points.")
+        if len(cad) == 0:
+            raise ValueError("The reference mesh contains no triangles.")
+
         processed_scan = scan
         if self.run_sor and len(scan) > 20:
             processed_scan = scan.filter_sor(k=10, alpha=1.5)
+        if len(processed_scan) == 0:
+            raise ValueError("The scan contains no points after filtering.")
 
         if not processed_scan.has_normals:
             processed_scan.estimate_normals(k=8)
@@ -169,18 +179,14 @@ class InspectionPipeline:
 
         # Statistical analysis
         n = len(s_dists)
-        if n > 0:
-            mean_dev = sum(s_dists) / n
-            rmse = math.sqrt(sum(d*d for d in s_dists) / n)
-            var = sum((d - mean_dev)**2 for d in s_dists) / n
-            std_dev = math.sqrt(var)
-            max_pos = max(s_dists)
-            max_neg = min(s_dists)
-            in_tol_count = sum(1 for d in s_dists if abs(d) <= self.tolerance_mm)
-            in_tol_pct = (in_tol_count / n) * 100.0
-        else:
-            mean_dev = std_dev = rmse = max_pos = max_neg = 0.0
-            in_tol_pct = 100.0
+        mean_dev = sum(s_dists) / n
+        rmse = math.sqrt(sum(d*d for d in s_dists) / n)
+        var = sum((d - mean_dev)**2 for d in s_dists) / n
+        std_dev = math.sqrt(var)
+        max_pos = max(s_dists)
+        max_neg = min(s_dists)
+        in_tol_count = sum(1 for d in s_dists if abs(d) <= self.tolerance_mm)
+        in_tol_pct = (in_tol_count / n) * 100.0
 
         # Cluster defect regions
         defect_clusters = self._cluster_defects(processed_scan.points, s_dists, self.tolerance_mm)

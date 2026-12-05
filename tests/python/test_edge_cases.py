@@ -4,6 +4,10 @@ Edge case and stress tests for degenerate meshes and singular configurations.
 """
 
 import math
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from caliper.geometry import PointCloud, TriangleMesh
@@ -16,10 +20,30 @@ class TestEdgeCases(unittest.TestCase):
         cloud = PointCloud(points=[])
         cad = TriangleMesh(triangles=[((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))])
         pipeline = InspectionPipeline(tolerance_mm=0.05, run_sor=False)
-        result = pipeline.run(cad, cloud)
-        self.assertEqual(result.statistics.point_count, 0)
-        self.assertEqual(result.statistics.rmse, 0.0)
-        self.assertEqual(result.disposition, "PASS")
+        with self.assertRaisesRegex(ValueError, "scan.*no points"):
+            pipeline.run(cad, cloud)
+
+    def test_empty_reference_mesh(self):
+        pipeline = InspectionPipeline(run_sor=False)
+        with self.assertRaisesRegex(ValueError, "mesh.*no triangles"):
+            pipeline.run(TriangleMesh(triangles=[]), PointCloud(points=[(0.0, 0.0, 0.0)]))
+
+    def test_empty_scan_cli_does_not_export_certificate(self):
+        cad = TriangleMesh(triangles=[((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))])
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            scan_path, cad_path, output = root / "scan.ply", root / "cad.stl", root / "report"
+            PointCloud(points=[]).save_ply(str(scan_path))
+            cad.save_stl_binary(str(cad_path))
+            proc = subprocess.run(
+                [sys.executable, "-m", "caliper.cli", "inspect", "--scan", str(scan_path),
+                 "--cad", str(cad_path), "--output-dir", str(output), "--report"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertIn("scan contains no points", proc.stderr)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertFalse(output.exists())
 
     def test_single_point(self):
         cloud = PointCloud(points=[(5.0, 5.0, 0.02)])
