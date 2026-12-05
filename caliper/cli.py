@@ -89,15 +89,19 @@ def cmd_inspect(args: argparse.Namespace) -> int:
 
     t0 = time.perf_counter()
     pipeline = InspectionPipeline(config=config)
-    result = pipeline.run(
-        nominal_mesh=cad,
-        scanned_points=scan,
-        metadata={
-            "scan_file": str(scan_path),
-            "cad_file": str(cad_path),
-            "operator": "Caliper CLI",
-        },
-    )
+    try:
+        result = pipeline.run(
+            nominal_mesh=cad,
+            scanned_points=scan,
+            metadata={
+                "scan_file": str(scan_path),
+                "cad_file": str(cad_path),
+                "operator": "Caliper CLI",
+            },
+        )
+    except ValueError as exc:
+        print(f"{TermColor.RED}Error: Cannot inspect: {exc}{TermColor.RESET}", file=sys.stderr)
+        return 1
     dt_ms = (time.perf_counter() - t0) * 1000.0
 
     disp_color = TermColor.GREEN if result.disposition == "PASS" else (TermColor.YELLOW if result.disposition == "REWORK" else TermColor.RED)
