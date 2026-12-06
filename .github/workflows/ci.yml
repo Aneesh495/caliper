@@ -43,22 +43,10 @@ jobs:
         run: futhark --version
 
       - name: Type-Check All Futhark Modules
-        run: |
-          for f in src/futhark/*.fut; do
-            echo "Checking $f..."
-            futhark check --Werror "$f"
-          done
+        run: make futhark-check
 
       - name: Execute Futhark Unit Test Suites
-        run: |
-          mkdir -p _build
-          for t in tests/futhark/test_*.fut; do
-            echo "Testing $t..."
-            binary="_build/$(basename "$t" .fut)"
-            futhark c "$t" -o "$binary"
-            "$binary" </dev/null > "$binary.out"
-            grep -q "true" "$binary.out" || (echo "FAIL: $t" && exit 1)
-          done
+        run: make test-futhark
 
   c-native:
     name: Native C Build and Unit Test Matrix
