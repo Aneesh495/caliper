@@ -164,6 +164,35 @@ static int cmd_gdt(int argc, char **argv) {
     return gdt.overall_gdt_passed ? 0 : 2;
 }
 
+static int cmd_info(int argc, char **argv) {
+    if (argc != 3) {
+        fprintf(stderr, "Error: info requires one ASCII PLY or binary STL file\n");
+        return 1;
+    }
+    const char *path = argv[2];
+    const char *suffix = strrchr(path, '.');
+    if (suffix && (strcmp(suffix, ".ply") == 0 || strcmp(suffix, ".PLY") == 0)) {
+        CaliperPointCloud *cloud = caliper_read_ply_ascii(path);
+        if (cloud) {
+            printf("ASCII PLY: %zu vertices\n", cloud->num_points);
+            caliper_pointcloud_free(cloud);
+            return 0;
+        }
+        fprintf(stderr, "Error: Cannot read ASCII PLY: %s\n", path);
+    } else if (suffix && (strcmp(suffix, ".stl") == 0 || strcmp(suffix, ".STL") == 0)) {
+        CaliperMesh *mesh = caliper_read_stl_binary(path);
+        if (mesh) {
+            printf("Binary STL: %zu triangles\n", mesh->num_triangles);
+            caliper_mesh_free(mesh);
+            return 0;
+        }
+        fprintf(stderr, "Error: Cannot read binary STL: %s\n", path);
+    } else {
+        fprintf(stderr, "Error: info supports ASCII PLY and binary STL\n");
+    }
+    return 1;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         print_usage(argv[0]);
@@ -174,6 +203,8 @@ int main(int argc, char **argv) {
         return cmd_inspect(argc, argv);
     } else if (strcmp(argv[1], "gdt") == 0) {
         return cmd_gdt(argc, argv);
+    } else if (strcmp(argv[1], "info") == 0) {
+        return cmd_info(argc, argv);
     } else if (strcmp(argv[1], "version") == 0 || strcmp(argv[1], "--version") == 0) {
         printf("Caliper Metrology Engine version %s\n", CALIPER_VERSION);
         return 0;
