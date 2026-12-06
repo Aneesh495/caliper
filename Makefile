@@ -39,12 +39,10 @@ help:
 	@echo "  make verify        - Run forbidden dash checks and full test matrix"
 	@echo "  make clean         - Remove compiled objects and build directories"
 
-$(BUILD_DIR):
-	@mkdir -p $(BUILD_DIR)
-	@mkdir -p $(BIN_DIR)
-	@mkdir -p $(LIB_DIR)
+$(sort $(BUILD_DIR) $(BIN_DIR) $(LIB_DIR)):
+	@mkdir -p "$@"
 
-build: $(BUILD_DIR)
+build: | $(BIN_DIR) $(LIB_DIR)
 	@echo "==> Compiling native C library and CLI executable..."
 	$(CC) $(CFLAGS) $(SHLIB_FLAGS) -fPIC src/c/caliper_io.c src/c/caliper_bridge.c -o $(LIB_DIR)/libcaliper.$(SHLIB_EXT) $(LDLIBS)
 	$(CC) $(CFLAGS) src/c/caliper_io.c src/c/caliper_bridge.c src/c/caliper_main.c -o $(BIN_DIR)/caliper-cli $(LDLIBS)
