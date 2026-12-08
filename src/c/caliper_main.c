@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <errno.h>
+#include <math.h>
 
 #define CALIPER_VERSION "1.4.0"
 
@@ -51,12 +53,30 @@ static int cmd_inspect(int argc, char **argv) {
     const char *csv_path = NULL;
 
     for (int i = 4; i < argc; ++i) {
-        if (strcmp(argv[i], "--tolerance") == 0 && i + 1 < argc) {
-            tolerance_mm = atof(argv[++i]);
-        } else if (strcmp(argv[i], "--output") == 0 && i + 1 < argc) {
-            output_path = argv[++i];
-        } else if (strcmp(argv[i], "--csv") == 0 && i + 1 < argc) {
-            csv_path = argv[++i];
+        const char *option = argv[i];
+        if (strcmp(option, "--tolerance") != 0 && strcmp(option, "--output") != 0 &&
+            strcmp(option, "--csv") != 0) {
+            fprintf(stderr, "Error: unknown inspect option: %s\n", option);
+            return 1;
+        }
+        if (i + 1 == argc || argv[i + 1][0] == '\0' || strncmp(argv[i + 1], "--", 2) == 0) {
+            fprintf(stderr, "Error: %s requires a value\n", option);
+            return 1;
+        }
+        const char *value = argv[++i];
+        if (strcmp(option, "--tolerance") == 0) {
+            char *end;
+            errno = 0;
+            tolerance_mm = strtod(value, &end);
+            if (end == value || *end != '\0' || errno == ERANGE ||
+                !isfinite(tolerance_mm) || tolerance_mm <= 0.0) {
+                fprintf(stderr, "Error: --tolerance must be a positive finite number in mm\n");
+                return 1;
+            }
+        } else if (strcmp(option, "--output") == 0) {
+            output_path = value;
+        } else {
+            csv_path = value;
         }
     }
 
