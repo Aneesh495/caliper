@@ -49,6 +49,7 @@ build: | $(BIN_DIR) $(LIB_DIR)
 	@echo "==> Build successful: $(BIN_DIR)/caliper-cli, $(LIB_DIR)/libcaliper.$(SHLIB_EXT)"
 
 futhark-check:
+	@test -n "$(strip $(FUTHARK_SRCS))" || { echo "FAIL: no Futhark modules found." >&2; exit 1; }
 	@echo "==> Type-checking Futhark kernels..."
 	@for f in $(FUTHARK_SRCS); do \
 		echo "Checking $$f..."; \
@@ -57,6 +58,7 @@ futhark-check:
 	@echo "==> All Futhark kernels passed strict type checks."
 
 test-futhark: $(BUILD_DIR)
+	@test -n "$(strip $(FUTHARK_TESTS))" || { echo "FAIL: no Futhark tests found." >&2; exit 1; }
 	@echo "==> Running Futhark test suites..."
 	@for t in $(FUTHARK_TESTS); do \
 		echo "Compiling and running $$t..."; \
