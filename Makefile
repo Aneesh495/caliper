@@ -69,12 +69,13 @@ test-futhark: $(BUILD_DIR)
 	done
 	@echo "==> All Futhark unit test suites PASSED."
 
-test-c: $(BUILD_DIR)
+test-c: build $(BUILD_DIR)
 	@echo "==> Running C unit tests..."
 	$(CC) $(CFLAGS) src/c/caliper_io.c tests/c/test_c_io.c -o $(BUILD_DIR)/test_c_io $(LDLIBS)
 	$(BUILD_DIR)/test_c_io
 	$(CC) $(CFLAGS) src/c/caliper_io.c src/c/caliper_bridge.c tests/c/test_c_bridge.c -o $(BUILD_DIR)/test_c_bridge $(LDLIBS)
 	$(BUILD_DIR)/test_c_bridge
+	$(PYTHON) tests/c/test_gdt_cli.py "$(BIN_DIR)/caliper-cli"
 	@echo "==> All C unit tests PASSED."
 
 test-python:
