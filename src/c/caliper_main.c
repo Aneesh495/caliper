@@ -149,10 +149,28 @@ static int cmd_gdt(int argc, char **argv) {
     double cylindricity_tol = 0.030;
 
     for (int i = 3; i < argc; ++i) {
-        if (strcmp(argv[i], "--flatness") == 0 && i + 1 < argc) {
-            flatness_tol = atof(argv[++i]);
-        } else if (strcmp(argv[i], "--cylindricity") == 0 && i + 1 < argc) {
-            cylindricity_tol = atof(argv[++i]);
+        const char *option = argv[i];
+        double *tolerance;
+        if (strcmp(option, "--flatness") == 0) {
+            tolerance = &flatness_tol;
+        } else if (strcmp(option, "--cylindricity") == 0) {
+            tolerance = &cylindricity_tol;
+        } else {
+            fprintf(stderr, "Error: unknown gdt option: %s\n", option);
+            return 1;
+        }
+        if (i + 1 == argc || argv[i + 1][0] == '\0' || strncmp(argv[i + 1], "--", 2) == 0) {
+            fprintf(stderr, "Error: %s requires a value\n", option);
+            return 1;
+        }
+        const char *value = argv[++i];
+        char *end;
+        errno = 0;
+        *tolerance = strtod(value, &end);
+        if (end == value || *end != '\0' || errno == ERANGE ||
+            !isfinite(*tolerance) || *tolerance <= 0.0) {
+            fprintf(stderr, "Error: %s must be a positive finite number in mm\n", option);
+            return 1;
         }
     }
 
@@ -164,9 +182,19 @@ static int cmd_gdt(int argc, char **argv) {
         return 1;
     }
 
+    if (scan_pc->num_points < 5) {
+        fprintf(stderr, "Error: gdt requires at least five scan vertices\n");
+        caliper_pointcloud_free(scan_pc);
+        return 1;
+    }
     CaliperEngine *engine = caliper_engine_create(8);
     CaliperGdtSummary gdt;
-    caliper_evaluate_gdt_sample(engine, scan_pc, flatness_tol, cylindricity_tol, &gdt);
+    if (!caliper_evaluate_gdt_sample(engine, scan_pc, flatness_tol, cylindricity_tol, &gdt)) {
+        fprintf(stderr, "GD&T sample evaluation failed.\n");
+        caliper_engine_free(engine);
+        caliper_pointcloud_free(scan_pc);
+        return 1;
+    }
 
     printf("\n--- ASME Y14.5 GD&T Verification Summary ---\n");
     printf("Flatness:        Measured = %.4f mm | Limit = %.4f mm | %s\n",
