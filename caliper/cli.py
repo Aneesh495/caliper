@@ -76,9 +76,9 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     print(f"Loaded {len(cad):,} CAD triangles.")
 
     gdt_builder = GDTSpecificationBuilder(part_name=scan_path.stem)
-    if args.flatness_tol:
+    if args.flatness_tol is not None:
         gdt_builder.add_flatness("PrimaryDatumFace", tolerance_mm=args.flatness_tol)
-    if args.cylindricity_tol:
+    if args.cylindricity_tol is not None:
         gdt_builder.add_cylindricity("MainCylinderBore", tolerance_mm=args.cylindricity_tol)
 
     config = InspectionConfig(

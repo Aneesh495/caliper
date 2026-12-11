@@ -3,6 +3,7 @@ tests/python/test_edge_cases.py
 Edge case and stress tests for degenerate meshes and singular configurations.
 """
 
+import json
 import math
 from pathlib import Path
 import subprocess
@@ -44,6 +45,31 @@ class TestEdgeCases(unittest.TestCase):
             self.assertIn("scan contains no points", proc.stderr)
             self.assertNotIn("Traceback", proc.stderr)
             self.assertFalse(output.exists())
+
+    def test_cli_reports_explicit_zero_gdt_limits(self):
+        cad = TriangleMesh(triangles=[((0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (0.0, 10.0, 0.0))])
+        scan = PointCloud(points=[
+            (1.0, 1.0, 0.0), (2.0, 1.0, 0.0), (3.0, 1.0, 0.0),
+            (1.0, 2.0, 0.0), (2.0, 2.0, 0.02), (3.0, 2.0, 0.0),
+        ])
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            scan_path, cad_path, output = root / "scan.ply", root / "cad.stl", root / "report"
+            scan.save_ply(str(scan_path))
+            cad.save_stl_binary(str(cad_path))
+            cmd = [sys.executable, "-m", "caliper.cli", "inspect", "--scan", str(scan_path),
+                   "--cad", str(cad_path), "--output-dir", str(output), "--report", "--no-sor"]
+            ordinary = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            self.assertEqual(ordinary.returncode, 0, ordinary.stdout + ordinary.stderr)
+            strict = subprocess.run(cmd + ["--flatness-tol", "0", "--cylindricity-tol", "0"],
+                                    capture_output=True, text=True, check=False)
+            manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+            findings = {row["feature"]: row for row in manifest["gdt_tolerances"]}
+            self.assertEqual(set(findings), {"PrimaryDatumFace", "MainCylinderBore"})
+            self.assertTrue(all(row["tolerance_limit_mm"] == 0 for row in findings.values()))
+            self.assertFalse(findings["PrimaryDatumFace"]["passed"])
+            self.assertEqual(strict.returncode, 2, strict.stdout + strict.stderr)
+            self.assertNotEqual(manifest["disposition"], "PASS")
 
     def test_single_point(self):
         cloud = PointCloud(points=[(5.0, 5.0, 0.02)])
