@@ -10,6 +10,7 @@ microbenchmarks, and auditing GD&T tolerance compliance.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import time
@@ -235,6 +236,38 @@ def cmd_info(args: argparse.Namespace) -> int:
     return 0
 
 
+def _positive_finite(value: str) -> float:
+    """argparse type matching the native CLI: a positive finite number in mm."""
+    try:
+        x = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number")
+    if not math.isfinite(x) or x <= 0.0:
+        raise argparse.ArgumentTypeError("must be a positive finite number in mm")
+    return x
+
+
+def _nonnegative_finite(value: str) -> float:
+    """argparse type for GD&T limits, where an explicit zero is a strict limit."""
+    try:
+        x = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number")
+    if not math.isfinite(x) or x < 0.0:
+        raise argparse.ArgumentTypeError("must be a non-negative finite number in mm")
+    return x
+
+
+def _positive_int(value: str) -> int:
+    try:
+        n = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not an integer")
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"must be a positive integer, got {n}")
+    return n
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         prog="caliper",
@@ -246,9 +279,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_insp = subparsers.add_parser("inspect", help="Run 3D dimensional inspection on scan and CAD files")
     p_insp.add_argument("--scan", type=str, required=True, help="Path to scanned point cloud (.ply)")
     p_insp.add_argument("--cad", type=str, required=True, help="Path to reference CAD mesh (.stl)")
-    p_insp.add_argument("--tolerance", type=float, default=0.050, help="Bilateral tolerance band in mm")
-    p_insp.add_argument("--flatness-tol", type=float, default=None, help="Evaluate flatness tolerance in mm")
-    p_insp.add_argument("--cylindricity-tol", type=float, default=None, help="Evaluate cylindricity tolerance in mm")
+    p_insp.add_argument("--tolerance", type=_positive_finite, default=0.050, help="Bilateral tolerance band in mm")
+    p_insp.add_argument("--flatness-tol", type=_nonnegative_finite, default=None, help="Evaluate flatness tolerance in mm")
+    p_insp.add_argument("--cylindricity-tol", type=_nonnegative_finite, default=None, help="Evaluate cylindricity tolerance in mm")
     p_insp.add_argument("--no-sor", action="store_true", help="Disable statistical outlier filter")
     p_insp.add_argument("--output-dir", type=str, default=None, help="Directory for generated artifacts")
     p_insp.add_argument("--html", action="store_true", default=True, help="Generate interactive 3D WebGL dashboard")
@@ -260,7 +293,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     # scenario
     p_scen = subparsers.add_parser("scenario", help="Run procedural industrial inspection scenarios")
     p_scen.add_argument("--name", type=str, default="turbine", choices=["turbine", "piston", "bracket", "all"], help="Scenario to execute")
-    p_scen.add_argument("--points", type=int, default=10000, help="Scanned surface sampling count")
+    p_scen.add_argument("--points", type=_positive_int, default=10000, help="Scanned surface sampling count")
     p_scen.add_argument("--no-defects", action="store_true", help="Omit synthetic defect injection")
     p_scen.add_argument("--output-dir", type=str, default=None, help="Output artifact directory")
     p_scen.set_defaults(func=cmd_scenario)
