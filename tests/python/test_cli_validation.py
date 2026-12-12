@@ -1,9 +1,13 @@
 """Regression tests for Python CLI numeric option validation."""
 
+import struct
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+
+from caliper.geometry import TriangleMesh
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -35,3 +39,34 @@ class TestCliValidation(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIn("must be a positive integer", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
+
+    def test_inspect_rejects_a_truncated_cad_mesh(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            scan = work / "scan.ply"
+            scan.write_text(
+                "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\n"
+                "property float y\nproperty float z\nend_header\n0 0 0\n",
+                encoding="utf-8",
+            )
+            mesh = TriangleMesh([((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))])
+            cad = work / "mesh.stl"
+            mesh.save_stl_binary(str(cad))
+            valid = cad.read_bytes()
+            # Keep one complete triangle so a partial mesh could otherwise be inspected.
+            short = valid[:80] + struct.pack("<I", 2) + valid[84:] + b"\0" * 20
+            for data, diagnostic in [
+                (valid[:82], "Incomplete binary STL header"),
+                (short, "Binary STL declares 2 triangles; triangle 2 is incomplete"),
+            ]:
+                with self.subTest(diagnostic=diagnostic):
+                    cad.write_bytes(data)
+                    with self.assertRaisesRegex(ValueError, diagnostic):
+                        TriangleMesh.load_stl_binary(str(cad))
+                    result = run_cli("inspect", "--scan", str(scan), "--cad", str(cad), "--no-sor",
+                                     "--output-dir", str(work / "report"))
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(diagnostic, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertNotIn("METROLOGY INSPECTION RESULT", result.stdout)
+                    self.assertFalse((work / "report").exists())
