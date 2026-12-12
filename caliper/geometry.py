@@ -382,14 +382,14 @@ class TriangleMesh:
         with open(filepath, "rb") as f:
             _ = f.read(80) # Skip header
             count_data = f.read(4)
-            if not count_data:
-                return cls([])
+            if len(count_data) != 4:
+                raise ValueError("Incomplete binary STL header")
             count = struct.unpack("<I", count_data)[0]
 
-            for _ in range(count):
+            for index in range(count):
                 data = f.read(50)
-                if len(data) < 50:
-                    break
+                if len(data) != 50:
+                    raise ValueError(f"Binary STL declares {count} triangles; triangle {index + 1} is incomplete")
                 floats = struct.unpack("<12fH", data)
                 v0 = (floats[3], floats[4], floats[5])
                 v1 = (floats[6], floats[7], floats[8])
