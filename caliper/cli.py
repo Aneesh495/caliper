@@ -73,7 +73,11 @@ def cmd_inspect(args: argparse.Namespace) -> int:
     print(f"Loaded {len(scan):,} scan points.")
 
     print(f"Loading CAD reference model: {cad_path} ...")
-    cad = TriangleMesh.load_stl_binary(str(cad_path))
+    try:
+        cad = TriangleMesh.load_stl_binary(str(cad_path))
+    except (OSError, ValueError) as exc:
+        print(f"{TermColor.RED}Error: Cannot read CAD mesh: {exc}{TermColor.RESET}", file=sys.stderr)
+        return 1
     print(f"Loaded {len(cad):,} CAD triangles.")
 
     gdt_builder = GDTSpecificationBuilder(part_name=scan_path.stem)
