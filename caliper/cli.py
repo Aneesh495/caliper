@@ -69,7 +69,11 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         return 1
 
     print(f"Loading scan point cloud: {scan_path} ...")
-    scan = PointCloud.load_ply(str(scan_path))
+    try:
+        scan = PointCloud.load_ply(str(scan_path))
+    except (OSError, ValueError) as exc:
+        print(f"{TermColor.RED}Error: Cannot read scan point cloud: {exc}{TermColor.RESET}", file=sys.stderr)
+        return 1
     print(f"Loaded {len(scan):,} scan points.")
 
     print(f"Loading CAD reference model: {cad_path} ...")
