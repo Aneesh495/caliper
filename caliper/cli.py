@@ -133,31 +133,37 @@ def cmd_inspect(args: argparse.Namespace) -> int:
             st = f"{TermColor.GREEN}PASS{TermColor.RESET}" if g.passed else f"{TermColor.RED}FAIL{TermColor.RESET}"
             print(f"    - {g.feature_name:<22} {g.characteristic:<16} Meas: {g.measured_value:.4f} mm | Limit: {g.tolerance_limit:.4f} mm [{st}]")
 
-    out_dir = Path(args.output_dir or "artifacts/cli_inspection")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        out_dir = Path(args.output_dir or "artifacts/cli_inspection")
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    if args.html:
-        html_p = out_dir / "dashboard.html"
-        save_html_viewer(result, html_p, tolerance_band=args.tolerance * 2.0)
-        print(f"\n  Exported WebGL 3D Dashboard: {html_p}")
+        if args.html:
+            html_p = out_dir / "dashboard.html"
+            save_html_viewer(result, html_p, tolerance_band=args.tolerance * 2.0)
+            print(f"\n  Exported WebGL 3D Dashboard: {html_p}")
 
-    if args.svg:
-        svg_p = out_dir / "cross_section.svg"
-        save_svg_cross_section(result, svg_p, plane_axis="z", plane_coord=0.0, tolerance_band=args.tolerance)
-        print(f"  Exported SVG Section Slice : {svg_p}")
+        if args.svg:
+            svg_p = out_dir / "cross_section.svg"
+            save_svg_cross_section(result, svg_p, plane_axis="z", plane_coord=0.0, tolerance_band=args.tolerance)
+            print(f"  Exported SVG Section Slice : {svg_p}")
 
-    if args.report:
-        rep_p = out_dir / "certificate.md"
-        rep_p.write_text(generate_markdown_certificate(result), encoding="utf-8")
-        json_p = out_dir / "manifest.json"
-        json_p.write_text(generate_json_manifest(result), encoding="utf-8")
-        print(f"  Exported QC Certificate   : {rep_p}")
-        print(f"  Exported JSON Manifest     : {json_p}")
+        if args.report:
+            rep_p = out_dir / "certificate.md"
+            rep_p.write_text(generate_markdown_certificate(result), encoding="utf-8")
+            json_p = out_dir / "manifest.json"
+            json_p.write_text(generate_json_manifest(result), encoding="utf-8")
+            print(f"  Exported QC Certificate   : {rep_p}")
+            print(f"  Exported JSON Manifest     : {json_p}")
 
-    if args.csv:
-        csv_p = out_dir / "deviations.csv"
-        export_point_deviations_csv(result, csv_p)
-        print(f"  Exported CSV Point Log     : {csv_p}")
+        if args.csv:
+            csv_p = out_dir / "deviations.csv"
+            export_point_deviations_csv(result, csv_p)
+            print(f"  Exported CSV Point Log     : {csv_p}")
+
+    except OSError as exc:
+        print(f"{TermColor.RED}Error: Cannot write inspection artifacts: {exc}{TermColor.RESET}",
+              file=sys.stderr)
+        return 1
 
     print("=" * 60 + "\n")
     return 0 if result.disposition == "PASS" else 2
