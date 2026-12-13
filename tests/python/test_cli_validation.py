@@ -70,3 +70,27 @@ class TestCliValidation(unittest.TestCase):
                     self.assertNotIn("Traceback", result.stderr)
                     self.assertNotIn("METROLOGY INSPECTION RESULT", result.stdout)
                     self.assertFalse((work / "report").exists())
+
+    def test_ply_vertex_count_is_respected(self):
+        from caliper.geometry import PointCloud
+
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            scan = work / "scan.ply"
+            cad = work / "mesh.stl"
+            TriangleMesh([((0., 0., 0.), (1., 0., 0.), (0., 1., 0.))]).save_stl_binary(str(cad))
+            header = ("ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\n"
+                      "property float y\nproperty float z\n")
+            scan.write_text(header + "end_header\n0 0 0\n", encoding="utf-8")
+            result = run_cli("inspect", "--scan", str(scan), "--cad", str(cad), "--no-sor",
+                             "--output-dir", str(work / "report"))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("PLY declares 2 vertices but contains 1", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse((work / "report").exists())
+
+            scan.write_text(header.replace("vertex 2", "vertex 3") +
+                            "element face 1\nproperty list uchar int vertex_indices\n"
+                            "end_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n", encoding="utf-8")
+            self.assertEqual(PointCloud.load_ply(str(scan)).points,
+                             [(0., 0., 0.), (1., 0., 0.), (0., 1., 0.)])

@@ -197,13 +197,15 @@ class PointCloud:
             has_norm = False
             has_dev = False
             has_col = False
-            num_verts = 0
+            num_verts = None
 
             for line in f:
                 line = line.strip()
                 if not header_ended:
                     if line.startswith("element vertex"):
                         num_verts = int(line.split()[-1])
+                        if num_verts < 0:
+                            raise ValueError("PLY vertex count cannot be negative")
                     elif "nx" in line:
                         has_norm = True
                     elif "deviation" in line:
@@ -212,10 +214,17 @@ class PointCloud:
                         has_col = True
                     elif line == "end_header":
                         header_ended = True
+                        if num_verts is None:
+                            raise ValueError("PLY header does not declare a vertex count")
+                        if num_verts == 0:
+                            break
                 else:
                     if not line:
                         continue
                     tokens = line.split()
+                    expected = 3 + 3 * has_norm + has_dev + 3 * has_col
+                    if len(tokens) < expected:
+                        raise ValueError(f"Incomplete PLY vertex {len(points) + 1}")
                     x, y, z = float(tokens[0]), float(tokens[1]), float(tokens[2])
                     points.append((x, y, z))
                     idx = 3
@@ -227,6 +236,14 @@ class PointCloud:
                         idx += 1
                     if has_col:
                         colors.append((float(tokens[idx])/255.0, float(tokens[idx+1])/255.0, float(tokens[idx+2])/255.0))
+
+                    if len(points) == num_verts:
+                        break
+
+        if not header_ended:
+            raise ValueError("Incomplete PLY header")
+        if len(points) != num_verts:
+            raise ValueError(f"PLY declares {num_verts} vertices but contains {len(points)}")
 
         return cls(points,
                    normals if has_norm else None,
