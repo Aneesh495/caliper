@@ -94,3 +94,37 @@ class TestCliValidation(unittest.TestCase):
                             "end_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n", encoding="utf-8")
             self.assertEqual(PointCloud.load_ply(str(scan)).points,
                              [(0., 0., 0.), (1., 0., 0.), (0., 1., 0.)])
+
+    def test_inspect_reports_output_directory_error_without_traceback(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            scan = work / "scan.ply"
+            scan.write_text(
+                "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\n"
+                "property float y\nproperty float z\nend_header\n0 0 0\n",
+                encoding="utf-8",
+            )
+            cad = work / "mesh.stl"
+            TriangleMesh([((0., 0., 0.), (1., 0., 0.), (0., 1., 0.))]).save_stl_binary(str(cad))
+            output = work / "existing.txt"
+            output.write_text("keep me", encoding="utf-8")
+            args = ("inspect", "--scan", str(scan), "--cad", str(cad), "--no-sor")
+            result = run_cli(*args, "--output-dir", str(output))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Cannot write inspection artifacts:", result.stderr)
+            self.assertIn(str(output), result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual(output.read_text(encoding="utf-8"), "keep me")
+            report_dir = work / "reports"
+            result = run_cli(*args, "--output-dir", str(report_dir))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((report_dir / "manifest.json").is_file())
+
+            # A directory at a requested artifact path fails after mkdir succeeds.
+            (report_dir / "certificate.md").unlink()
+            (report_dir / "certificate.md").mkdir()
+            result = run_cli(*args, "--output-dir", str(report_dir))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Cannot write inspection artifacts:", result.stderr)
+            self.assertIn("certificate.md", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
