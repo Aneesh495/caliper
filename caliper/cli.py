@@ -135,7 +135,8 @@ def cmd_inspect(args: argparse.Namespace) -> int:
 
     try:
         out_dir = Path(args.output_dir or "artifacts/cli_inspection")
-        out_dir.mkdir(parents=True, exist_ok=True)
+        if any((args.html, args.svg, args.report, args.csv)):
+            out_dir.mkdir(parents=True, exist_ok=True)
 
         if args.html:
             html_p = out_dir / "dashboard.html"
@@ -298,10 +299,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_insp.add_argument("--cylindricity-tol", type=_nonnegative_finite, default=None, help="Evaluate cylindricity tolerance in mm")
     p_insp.add_argument("--no-sor", action="store_true", help="Disable statistical outlier filter")
     p_insp.add_argument("--output-dir", type=str, default=None, help="Directory for generated artifacts")
-    p_insp.add_argument("--html", action="store_true", default=True, help="Generate interactive 3D WebGL dashboard")
-    p_insp.add_argument("--svg", action="store_true", default=True, help="Generate vector SVG cross section")
-    p_insp.add_argument("--report", action="store_true", default=True, help="Generate markdown/JSON QC report")
-    p_insp.add_argument("--csv", action="store_true", default=True, help="Export point deviation log to CSV")
+    p_insp.add_argument("--html", action=argparse.BooleanOptionalAction, default=True, help="Generate interactive 3D WebGL dashboard")
+    p_insp.add_argument("--svg", action=argparse.BooleanOptionalAction, default=True, help="Generate vector SVG cross section")
+    p_insp.add_argument("--report", action=argparse.BooleanOptionalAction, default=True, help="Generate markdown/JSON QC report")
+    p_insp.add_argument("--csv", action=argparse.BooleanOptionalAction, default=True, help="Export point deviation log to CSV")
     p_insp.set_defaults(func=cmd_inspect)
 
     # scenario
