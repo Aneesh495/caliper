@@ -128,3 +128,27 @@ class TestCliValidation(unittest.TestCase):
             self.assertIn("Cannot write inspection artifacts:", result.stderr)
             self.assertIn("certificate.md", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
+
+    def test_inspect_supports_console_only(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            scan = work / "scan.ply"
+            scan.write_text(
+                "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\n"
+                "property float y\nproperty float z\nend_header\n0 0 0\n",
+                encoding="utf-8",
+            )
+            cad = work / "mesh.stl"
+            TriangleMesh([((0., 0., 0.), (1., 0., 0.), (0., 1., 0.))]).save_stl_binary(str(cad))
+            output = work / "reports"
+            args = ("inspect", "--scan", str(scan), "--cad", str(cad), "--no-sor",
+                    "--output-dir", str(output))
+            no_exports = ("--no-html", "--no-svg", "--no-report", "--no-csv")
+            console = run_cli(*args, *no_exports)
+            self.assertEqual(console.returncode, 0, console.stdout + console.stderr)
+            self.assertIn("METROLOGY INSPECTION RESULT", console.stdout)
+            self.assertFalse(output.exists(), "console-only runs must not create an output directory")
+
+            csv = run_cli(*args, *no_exports, "--csv")
+            self.assertEqual(csv.returncode, 0, csv.stdout + csv.stderr)
+            self.assertEqual(sorted(p.name for p in output.iterdir()), ["deviations.csv"])
