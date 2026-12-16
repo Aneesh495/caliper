@@ -194,49 +194,67 @@ class PointCloud:
 
         with open(filepath, "r", encoding="utf-8") as f:
             header_ended = False
-            has_norm = False
-            has_dev = False
-            has_col = False
+            current_element = None
             num_verts = None
+            preceding_rows = 0
+            vertex_properties = {}
+            xyz = ("x", "y", "z")
+            normal_fields = ("nx", "ny", "nz")
+            color_fields = ("red", "green", "blue")
 
             for line in f:
-                line = line.strip()
+                tokens = line.split()
+                if not tokens:
+                    continue
                 if not header_ended:
-                    if line.startswith("element vertex"):
-                        num_verts = int(line.split()[-1])
-                        if num_verts < 0:
-                            raise ValueError("PLY vertex count cannot be negative")
-                    elif "nx" in line:
-                        has_norm = True
-                    elif "deviation" in line:
-                        has_dev = True
-                    elif "red" in line:
-                        has_col = True
-                    elif line == "end_header":
-                        header_ended = True
+                    keyword = tokens[0]
+                    if keyword == "element" and len(tokens) == 3:
+                        _, current_element, count_text = tokens
+                        count = int(count_text)
+                        if count < 0:
+                            raise ValueError(f"PLY {current_element} count cannot be negative")
+                        if current_element == "vertex":
+                            if num_verts is not None:
+                                raise ValueError("PLY header declares vertices more than once")
+                            num_verts = count
+                        elif num_verts is None:
+                            preceding_rows += count
+                    elif keyword == "property" and current_element == "vertex":
+                        if len(tokens) != 3 or tokens[1] == "list":
+                            raise ValueError("Only scalar PLY vertex properties are supported")
+                        name = tokens[2]
+                        if name in vertex_properties:
+                            raise ValueError(f"Duplicate PLY vertex property: {name}")
+                        vertex_properties[name] = len(vertex_properties)
+                    elif keyword == "end_header":
                         if num_verts is None:
                             raise ValueError("PLY header does not declare a vertex count")
+                        if not all(name in vertex_properties for name in xyz):
+                            raise ValueError("PLY vertex properties must declare x, y and z")
+                        has_norm = all(name in vertex_properties for name in normal_fields)
+                        deviation_field = next((name for name in ("deviation_mm", "deviation") if name in vertex_properties), None)
+                        has_dev = deviation_field is not None
+                        has_col = all(name in vertex_properties for name in color_fields)
+                        header_ended = True
                         if num_verts == 0:
                             break
                 else:
-                    if not line:
+                    if preceding_rows:
+                        preceding_rows -= 1
                         continue
-                    tokens = line.split()
-                    expected = 3 + 3 * has_norm + has_dev + 3 * has_col
-                    if len(tokens) < expected:
+                    if len(tokens) < len(vertex_properties):
                         raise ValueError(f"Incomplete PLY vertex {len(points) + 1}")
-                    x, y, z = float(tokens[0]), float(tokens[1]), float(tokens[2])
-                    points.append((x, y, z))
-                    idx = 3
-                    if has_norm:
-                        normals.append((float(tokens[idx]), float(tokens[idx+1]), float(tokens[idx+2])))
-                        idx += 3
-                    if has_dev:
-                        deviations.append(float(tokens[idx]))
-                        idx += 1
-                    if has_col:
-                        colors.append((float(tokens[idx])/255.0, float(tokens[idx+1])/255.0, float(tokens[idx+2])/255.0))
 
+                    def read(field: str) -> float:
+                        return float(tokens[vertex_properties[field]])
+
+                    points.append(tuple(read(name) for name in xyz))
+                    if has_norm:
+                        normals.append(tuple(read(name) for name in normal_fields))
+                    if has_dev:
+                        deviations.append(read(deviation_field))
+                    if has_col:
+                        colors.append(tuple(read(name) / 255.0 for name in color_fields))
                     if len(points) == num_verts:
                         break
 
