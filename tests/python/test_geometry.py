@@ -36,6 +36,24 @@ class TestPointCloud(unittest.TestCase):
             # Planar normal should point predominantly along +/- Z
             self.assertGreater(abs(n[2]), 0.90)
 
+    def test_ply_follows_declared_vertex_properties(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cloud_path = os.path.join(folder, "reordered.ply")
+            with open(cloud_path, "w", encoding="utf-8") as stream:
+                stream.write(
+                    "ply\nformat ascii 1.0\ncomment this does not declare nx or deviation\n"
+                    "element vertex 1\nproperty uchar blue\nproperty float z\n"
+                    "property float x\nproperty float intensity\nproperty uchar red\n"
+                    "property float y\nproperty uchar green\n"
+                    "element face 1\nproperty list uchar int vertex_indices\nend_header\n"
+                    "0 3 1 0.7 255 2 0\n3 0 0 0\n"
+                )
+            loaded = PointCloud.load_ply(cloud_path)
+        self.assertEqual(loaded.points, [(1.0, 2.0, 3.0)])
+        self.assertEqual(loaded.colors, [(1.0, 0.0, 0.0)])
+        self.assertFalse(loaded.has_normals)
+        self.assertFalse(loaded.has_deviations)
+
     def test_ply_round_trip(self):
         pts = [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0), (7.0, 8.0, 9.0)]
         normals = [(0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0)]
