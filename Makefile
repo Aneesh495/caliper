@@ -76,6 +76,7 @@ test-c: build $(BUILD_DIR)
 	$(CC) $(CFLAGS) src/c/caliper_io.c src/c/caliper_bridge.c tests/c/test_c_bridge.c -o $(BUILD_DIR)/test_c_bridge $(LDLIBS)
 	$(BUILD_DIR)/test_c_bridge
 	$(PYTHON) tests/c/test_gdt_cli.py "$(BIN_DIR)/caliper-cli"
+	$(PYTHON) tests/c/test_inspect_cli.py "$(BIN_DIR)/caliper-cli"
 	@echo "==> All C unit tests PASSED."
 
 test-python:

@@ -295,8 +295,9 @@ bool caliper_write_ply_ascii(const char *filepath, const CaliperPointCloud *pc) 
         fprintf(f, "\n");
     }
 
-    fclose(f);
-    return true;
+    const bool write_ok = !ferror(f);
+    const bool close_ok = fclose(f) == 0;
+    return write_ok && close_ok;
 }
 
 CaliperPointCloud* caliper_read_ply_ascii(const char *filepath) {
@@ -401,6 +402,7 @@ bool caliper_write_csv_report(const char *filepath, const CaliperPointCloud *pc)
         fprintf(f, "\n");
     }
 
-    fclose(f);
-    return true;
+    const bool write_ok = !ferror(f);
+    const bool close_ok = fclose(f) == 0;
+    return write_ok && close_ok;
 }
