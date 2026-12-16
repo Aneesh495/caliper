@@ -123,18 +123,26 @@ static int cmd_inspect(int argc, char **argv) {
     printf("Max Missing Material:   %.4f mm\n", summary.max_negative_mm);
     printf("Inspection Decision:    %s\n", summary.inspection_passed ? "[PASS]" : "[REWORK/SCRAP]");
 
+    bool artifacts_ok = true;
     if (output_path) {
         printf("\nExporting false-color deviation map: %s\n", output_path);
-        caliper_write_ply_ascii(output_path, scan_pc);
+        if (!caliper_write_ply_ascii(output_path, scan_pc)) {
+            fprintf(stderr, "Error: cannot write deviation map: %s\n", output_path);
+            artifacts_ok = false;
+        }
     }
     if (csv_path) {
         printf("Exporting metrology log table: %s\n", csv_path);
-        caliper_write_csv_report(csv_path, scan_pc);
+        if (!caliper_write_csv_report(csv_path, scan_pc)) {
+            fprintf(stderr, "Error: cannot write inspection CSV: %s\n", csv_path);
+            artifacts_ok = false;
+        }
     }
 
     caliper_engine_free(engine);
     caliper_mesh_free(cad_mesh);
     caliper_pointcloud_free(scan_pc);
+    if (!artifacts_ok) return 1;
     return summary.inspection_passed ? 0 : 2;
 }
 
