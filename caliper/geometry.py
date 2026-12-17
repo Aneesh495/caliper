@@ -248,7 +248,10 @@ class PointCloud:
                     def read(field: str) -> float:
                         return float(tokens[vertex_properties[field]])
 
-                    points.append(tuple(read(name) for name in xyz))
+                    point = tuple(read(name) for name in xyz)
+                    if not all(math.isfinite(value) for value in point):
+                        raise ValueError(f"PLY vertex {len(points) + 1} has non-finite coordinates")
+                    points.append(point)
                     if has_norm:
                         normals.append(tuple(read(name) for name in normal_fields))
                     if has_dev:
@@ -426,6 +429,8 @@ class TriangleMesh:
                 if len(data) != 50:
                     raise ValueError(f"Binary STL declares {count} triangles; triangle {index + 1} is incomplete")
                 floats = struct.unpack("<12fH", data)
+                if not all(math.isfinite(value) for value in floats[3:12]):
+                    raise ValueError(f"STL triangle {index + 1} has non-finite coordinates")
                 v0 = (floats[3], floats[4], floats[5])
                 v1 = (floats[6], floats[7], floats[8])
                 v2 = (floats[9], floats[10], floats[11])
