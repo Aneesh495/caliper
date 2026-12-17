@@ -95,6 +95,33 @@ class TestCliValidation(unittest.TestCase):
             self.assertEqual(PointCloud.load_ply(str(scan)).points,
                              [(0., 0., 0.), (1., 0., 0.), (0., 1., 0.)])
 
+    def test_inspect_rejects_nonfinite_geometry_before_writing_a_report(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            work = Path(scratch)
+            scan = work / "scan.ply"
+            cad = work / "mesh.stl"
+            header = ("ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\n"
+                      "property float y\nproperty float z\nend_header\n")
+            TriangleMesh([((0., 0., 0.), (1., 0., 0.), (0., 1., 0.))]).save_stl_binary(str(cad))
+            valid_cad = cad.read_bytes()
+            for scan_row, mesh_bytes, message in (
+                ("nan 0 0", valid_cad, "PLY vertex 1 has non-finite coordinates"),
+                ("0 0 -inf", valid_cad, "PLY vertex 1 has non-finite coordinates"),
+                ("0 0 0", valid_cad[:96] + struct.pack("<f", float("inf")) + valid_cad[100:],
+                 "STL triangle 1 has non-finite coordinates"),
+            ):
+                with self.subTest(scan_row=scan_row, message=message):
+                    scan.write_text(header + scan_row + "\n", encoding="utf-8")
+                    cad.write_bytes(mesh_bytes)
+                    output = work / "reports"
+                    result = run_cli("inspect", "--scan", str(scan), "--cad", str(cad), "--no-sor",
+                                     "--output-dir", str(output))
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertNotIn("METROLOGY INSPECTION RESULT", result.stdout)
+                    self.assertFalse(output.exists())
+
     def test_inspect_reports_output_directory_error_without_traceback(self):
         with tempfile.TemporaryDirectory() as scratch:
             work = Path(scratch)
