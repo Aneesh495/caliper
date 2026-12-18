@@ -192,7 +192,13 @@ def cmd_scenario(args: argparse.Namespace) -> int:
         print(f"\n{TermColor.BOLD}Running Metrology Scenario: {title}{TermColor.RESET}")
         scenario_out = out_dir if target != "all" else out_dir / key
         t0 = time.perf_counter()
-        res = runner(output_dir=scenario_out, num_points=args.points, inject_defects=not args.no_defects)
+        try:
+            scenario_out.mkdir(parents=True, exist_ok=True)
+            res = runner(output_dir=scenario_out, num_points=args.points, inject_defects=not args.no_defects)
+        except OSError as exc:
+            print(f"{TermColor.RED}Error: Cannot write scenario artifacts to {scenario_out}: "
+                  f"{exc}{TermColor.RESET}", file=sys.stderr)
+            return 1
         dt = (time.perf_counter() - t0) * 1000.0
 
         disp_col = TermColor.GREEN if res.disposition == "PASS" else (TermColor.YELLOW if res.disposition == "REWORK" else TermColor.RED)

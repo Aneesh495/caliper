@@ -40,6 +40,20 @@ class TestCliValidation(unittest.TestCase):
                 self.assertIn("must be a positive integer", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
+
+    def test_scenario_reports_a_blocked_output_directory(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch) / "existing-file"
+            output.write_text("keep", encoding="utf-8")
+            result = run_cli("scenario", "--name", "piston", "--points", "50",
+                             "--output-dir", str(output))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Cannot write scenario artifacts", result.stderr)
+            self.assertIn(str(output), result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertNotIn("Artifacts   :", result.stdout)
+            self.assertEqual(output.read_text(encoding="utf-8"), "keep")
+
     def test_inspect_rejects_a_truncated_cad_mesh(self):
         with tempfile.TemporaryDirectory() as scratch:
             work = Path(scratch)
