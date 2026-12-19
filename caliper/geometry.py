@@ -193,6 +193,9 @@ class PointCloud:
         colors = []
 
         with open(filepath, "r", encoding="utf-8") as f:
+            if f.readline().strip() != 'ply':
+                raise ValueError('Invalid PLY magic; expected ply on the first line')
+            format_seen = False
             header_ended = False
             current_element = None
             num_verts = None
@@ -208,7 +211,13 @@ class PointCloud:
                     continue
                 if not header_ended:
                     keyword = tokens[0]
-                    if keyword == "element" and len(tokens) == 3:
+                    if keyword == "format":
+                        if format_seen:
+                            raise ValueError("PLY header declares its format more than once")
+                        if tokens != ["format", "ascii", "1.0"]:
+                            raise ValueError("Only ASCII PLY 1.0 input is supported")
+                        format_seen = True
+                    elif keyword == "element" and len(tokens) == 3:
                         _, current_element, count_text = tokens
                         count = int(count_text)
                         if count < 0:
@@ -227,6 +236,8 @@ class PointCloud:
                             raise ValueError(f"Duplicate PLY vertex property: {name}")
                         vertex_properties[name] = len(vertex_properties)
                     elif keyword == "end_header":
+                        if not format_seen:
+                            raise ValueError("PLY header is missing its format declaration")
                         if num_verts is None:
                             raise ValueError("PLY header does not declare a vertex count")
                         if not all(name in vertex_properties for name in xyz):
