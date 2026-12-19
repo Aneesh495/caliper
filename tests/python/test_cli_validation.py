@@ -85,6 +85,26 @@ class TestCliValidation(unittest.TestCase):
                     self.assertNotIn("METROLOGY INSPECTION RESULT", result.stdout)
                     self.assertFalse((work / "report").exists())
 
+    def test_ascii_ply_loader_rejects_wrong_or_missing_format(self):
+        from caliper.geometry import PointCloud
+
+        with tempfile.TemporaryDirectory() as scratch:
+            scan = Path(scratch) / "scan.ply"
+            payload = ("element vertex 1\nproperty float x\nproperty float y\n"
+                       "property float z\nend_header\n1 2 3\n")
+            for header, diagnostic in [
+                ("wrong\nformat ascii 1.0\n", "PLY magic"),
+                ("ply\nformat binary_little_endian 1.0\n", "ASCII PLY 1.0"),
+                ("ply\n", "PLY header is missing its format"),
+            ]:
+                with self.subTest(header=header):
+                    scan.write_text(header + payload, encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, diagnostic):
+                        PointCloud.load_ply(str(scan))
+
+            scan.write_text("ply\nformat ascii 1.0\n" + payload, encoding="utf-8")
+            self.assertEqual(PointCloud.load_ply(str(scan)).points, [(1., 2., 3.)])
+
     def test_ply_vertex_count_is_respected(self):
         from caliper.geometry import PointCloud
 
