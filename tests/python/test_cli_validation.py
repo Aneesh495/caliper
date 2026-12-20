@@ -190,6 +190,25 @@ class TestCliValidation(unittest.TestCase):
             self.assertIn("certificate.md", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
 
+    def test_ply_rejects_nonfinite_optional_properties(self):
+        from caliper.geometry import PointCloud
+
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "scan.ply"
+            fields = "x y z nx ny nz deviation_mm red green blue".split()
+            header = ("ply\nformat ascii 1.0\nelement vertex 1\n" +
+                      "".join(f"property float {name}\n" for name in fields) + "end_header\n")
+            values = "1 2 3 0 0 1 0.02 0 10 255".split()
+            for index, bad in ((3, "nan"), (6, "inf"), (7, "-inf")):
+                with self.subTest(field=fields[index]):
+                    row = list(values)
+                    row[index] = bad
+                    path.write_text(header + " ".join(row) + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, rf"non-finite property {fields[index]}"):
+                        PointCloud.load_ply(str(path))
+            path.write_text(header + " ".join(values) + "\n", encoding="utf-8")
+            self.assertEqual(PointCloud.load_ply(str(path)).points, [(1., 2., 3.)])
+
     def test_inspect_supports_console_only(self):
         with tempfile.TemporaryDirectory() as scratch:
             work = Path(scratch)
