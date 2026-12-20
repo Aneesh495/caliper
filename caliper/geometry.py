@@ -217,7 +217,9 @@ class PointCloud:
                         if tokens != ["format", "ascii", "1.0"]:
                             raise ValueError("Only ASCII PLY 1.0 input is supported")
                         format_seen = True
-                    elif keyword == "element" and len(tokens) == 3:
+                    elif keyword == "element":
+                        if len(tokens) != 3:
+                            raise ValueError("Malformed PLY element declaration; expected a name and count")
                         _, current_element, count_text = tokens
                         count = int(count_text)
                         if count < 0:

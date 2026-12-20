@@ -36,6 +36,27 @@ class TestPointCloud(unittest.TestCase):
             # Planar normal should point predominantly along +/- Z
             self.assertGreater(abs(n[2]), 0.90)
 
+    def test_ply_rejects_malformed_elements_before_vertex_rows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cloud_path = os.path.join(folder, "preceding.ply")
+            def write(element):
+                with open(cloud_path, "w", encoding="utf-8") as output:
+                    output.write(
+                        "ply\nformat ascii 1.0\n" + element + "\n"
+                        "property float a\nproperty float b\nproperty float c\n"
+                        "element vertex 1\n"
+                        "property float x\nproperty float y\nproperty float z\n"
+                        "end_header\n9 8 7\n1 2 3\n"
+                    )
+
+            write("element metadata 1")
+            self.assertEqual(PointCloud.load_ply(cloud_path).points, [(1.0, 2.0, 3.0)])
+            for malformed in ("element metadata", "element metadata 1 extra"):
+                with self.subTest(malformed=malformed):
+                    write(malformed)
+                    with self.assertRaisesRegex(ValueError, "Malformed PLY element"):
+                        PointCloud.load_ply(cloud_path)
+
     def test_ply_follows_declared_vertex_properties(self):
         with tempfile.TemporaryDirectory() as folder:
             cloud_path = os.path.join(folder, "reordered.ply")
