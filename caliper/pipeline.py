@@ -30,6 +30,8 @@ class InspectionConfig:
     def __post_init__(self):
         if self.tolerance_band is not None and hasattr(self.tolerance_band, "upper_tol"):
             self.tolerance_mm = abs(self.tolerance_band.upper_tol)
+        if not math.isfinite(self.tolerance_mm) or self.tolerance_mm <= 0.0:
+            raise ValueError("tolerance_mm must be a positive finite number")
 
 
 @dataclass
