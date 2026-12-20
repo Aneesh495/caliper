@@ -265,12 +265,18 @@ class PointCloud:
                     if not all(math.isfinite(value) for value in point):
                         raise ValueError(f"PLY vertex {len(points) + 1} has non-finite coordinates")
                     points.append(point)
+                    def read_optional(field: str) -> float:
+                        value = read(field)
+                        if not math.isfinite(value):
+                            raise ValueError(f"PLY vertex {len(points)} has non-finite property {field}")
+                        return value
+
                     if has_norm:
-                        normals.append(tuple(read(name) for name in normal_fields))
+                        normals.append(tuple(read_optional(name) for name in normal_fields))
                     if has_dev:
-                        deviations.append(read(deviation_field))
+                        deviations.append(read_optional(deviation_field))
                     if has_col:
-                        colors.append(tuple(read(name) / 255.0 for name in color_fields))
+                        colors.append(tuple(read_optional(name) / 255.0 for name in color_fields))
                     if len(points) == num_verts:
                         break
 
