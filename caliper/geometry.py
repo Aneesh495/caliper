@@ -7,9 +7,15 @@ surface normal estimation, spatial voxel downsampling, and file I/O.
 """
 
 import math
+from numbers import Integral
 import struct
 from typing import List, Tuple, Optional, Dict, Any
 from caliper.core import point_triangle_closest_pt, deviation_to_color_rgb
+
+def _validate_neighbor_count(k: int) -> None:
+    if isinstance(k, bool) or not isinstance(k, Integral) or k < 1:
+        raise ValueError("k must be a positive integer")
+
 
 class PointCloud:
     def __init__(self,
@@ -53,6 +59,7 @@ class PointCloud:
         Statistical Outlier Removal (SOR): filters sparse noise points
         whose average k-neighbor distance exceeds mu + alpha * sigma.
         """
+        _validate_neighbor_count(k)
         n = len(self.points)
         if n <= k:
             return PointCloud(self.points, self.normals, self.deviations, self.colors)
@@ -96,6 +103,7 @@ class PointCloud:
         """
         Estimates local surface normals via 3x3 covariance tensor eigen-decomposition.
         """
+        _validate_neighbor_count(k)
         n = len(self.points)
         if n < 3:
             self.normals = [(0.0, 0.0, 1.0)] * n
