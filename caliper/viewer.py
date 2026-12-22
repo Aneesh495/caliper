@@ -36,6 +36,12 @@ def generate_html_viewer(
     Returns:
         Full HTML string containing the interactive 3D viewer.
     """
+    if (isinstance(max_display_points, bool) or not isinstance(max_display_points, int)
+            or max_display_points < 1):
+        raise ValueError("max_display_points must be a positive integer")
+    if not math.isfinite(tolerance_band) or tolerance_band <= 0:
+        raise ValueError("tolerance_band must be finite and positive")
+
     pts = result.scanned_points.points
     devs = result.signed_deviations
     n_pts = len(pts)
