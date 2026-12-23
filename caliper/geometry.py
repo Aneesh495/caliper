@@ -7,7 +7,7 @@ surface normal estimation, spatial voxel downsampling, and file I/O.
 """
 
 import math
-from numbers import Integral
+from numbers import Integral, Real
 import struct
 from typing import List, Tuple, Optional, Dict, Any
 from caliper.core import point_triangle_closest_pt, deviation_to_color_rgb
@@ -60,6 +60,8 @@ class PointCloud:
         whose average k-neighbor distance exceeds mu + alpha * sigma.
         """
         _validate_neighbor_count(k)
+        if isinstance(alpha, bool) or not isinstance(alpha, Real) or not math.isfinite(alpha) or alpha < 0:
+            raise ValueError("alpha must be a finite non-negative number")
         n = len(self.points)
         if n <= k:
             return PointCloud(self.points, self.normals, self.deviations, self.colors)
