@@ -386,9 +386,11 @@ class TriangleMesh:
         """
         Computes signed distance from each query point to closest triangle.
         """
+        if points and not self.triangles:
+            raise ValueError("signed distance requires a nonempty triangle mesh")
         s_dists = []
         for p in points:
-            best_dist = 1e30
+            best_dist = math.inf
             best_tri = self.triangles[0]
             best_q = p
 
