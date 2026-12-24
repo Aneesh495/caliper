@@ -132,15 +132,14 @@ class TestEdgeCases(unittest.TestCase):
 
     def test_flatness_insufficient_points(self):
         check = FlatnessCheck(feature_name="EmptyDatum", tolerance_mm=0.05)
-        finding = check.evaluate([])
-        self.assertTrue(finding.passed)
-        self.assertEqual(finding.measured_value, 0.0)
+        # An empty datum supplies no dimensional evidence.
+        with self.assertRaisesRegex(ValueError, "Insufficient points"):
+            check.evaluate([])
 
     def test_cylindricity_insufficient_points(self):
         check = CylindricityCheck(feature_name="SmallCyl", tolerance_mm=0.05)
-        finding = check.evaluate([(10.0, 0.0, 0.0), (0.0, 10.0, 0.0)])
-        self.assertTrue(finding.passed)
-        self.assertEqual(finding.measured_value, 0.0)
+        with self.assertRaisesRegex(ValueError, "Insufficient points"):
+            check.evaluate([(10.0, 0.0, 0.0), (0.0, 10.0, 0.0)])
 
     def test_sor_isolated_outlier_removal(self):
         # 100 closely clustered points around origin
