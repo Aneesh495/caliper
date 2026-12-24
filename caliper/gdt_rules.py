@@ -50,7 +50,7 @@ class FlatnessCheck:
 
     def evaluate(self, points: List[Tuple[float, float, float]]) -> GdtFinding:
         if len(points) < 3:
-            return GdtFinding(self.feature_name, "Flatness", 0.0, self.tolerance_mm, 0.0, self.tolerance_mm, True, self.tolerance_mm, None, "Insufficient points")
+            raise ValueError("Insufficient points for flatness measurement")
         # Least squares plane fit z = ax + by + d
         min_z = min(p[2] for p in points)
         max_z = max(p[2] for p in points)
@@ -77,7 +77,7 @@ class CylindricityCheck:
 
     def evaluate(self, points: List[Tuple[float, float, float]]) -> GdtFinding:
         if len(points) < 5:
-            return GdtFinding(self.feature_name, "Cylindricity", 0.0, self.tolerance_mm, 0.0, self.tolerance_mm, True, self.tolerance_mm, None, "Insufficient points")
+            raise ValueError("Insufficient points for cylindricity measurement")
         radii = [math.sqrt(p[0]**2 + p[1]**2) for p in points]
         measured = max(radii) - min(radii)
         passed = measured <= self.tolerance_mm
@@ -103,12 +103,16 @@ class PerpendicularityCheck:
 
     def evaluate(self, feature_normal: Tuple[float, float, float], datum_normal: Tuple[float, float, float]) -> GdtFinding:
         # dot(n_feat, n_datum) should be 0.0 for 90 degrees
-        fn_mag = math.sqrt(sum(x*x for x in feature_normal))
-        dn_mag = math.sqrt(sum(x*x for x in datum_normal))
-        if fn_mag < 1e-9 or dn_mag < 1e-9:
-            dot = 0.0
-        else:
-            dot = sum(a*b for a, b in zip(feature_normal, datum_normal)) / (fn_mag * dn_mag)
+        def normalized(vector):
+            if len(vector) != 3 or not all(math.isfinite(v) for v in vector):
+                raise ValueError("Normals require three finite components")
+            scale = max(abs(v) for v in vector)
+            if scale == 0:
+                raise ValueError("Normals must be nonzero")
+            scaled = tuple(v / scale for v in vector)
+            magnitude = math.hypot(*scaled)
+            return tuple(v / magnitude for v in scaled)
+        dot = sum(a*b for a, b in zip(normalized(feature_normal), normalized(datum_normal)))
         measured = abs(dot) * self.feature_length_mm
         passed = measured <= self.tolerance_mm
         return GdtFinding(

@@ -63,6 +63,25 @@ class TestGdtRules(unittest.TestCase):
         finding_fail = check.evaluate(feature_normal=(0.9, 0.0, 0.4358), datum_normal=(0.0, 0.0, 1.0))
         self.assertFalse(finding_fail.passed)
 
+    def test_missing_geometry_cannot_be_certified(self):
+        for check, points in [(FlatnessCheck("flat", 0.1), [(0., 0., 0.)] * 2),
+                              (CylindricityCheck("cyl", 0.1), [(0., 0., 0.)] * 4)]:
+            with self.subTest(check=check), self.assertRaisesRegex(ValueError, "Insufficient"):
+                check.evaluate(points)
+        norm = PerpendicularityCheck("side", "datum", 10., .01)
+        for vector in [(0., 0., 0.), (math.nan, 0., 1.), (1., 0.), (math.inf, 0., 1.)]:
+            with self.subTest(vector=vector), self.assertRaises(ValueError):
+                norm.evaluate(vector, (0., 0., 1.))
+            with self.subTest(datum=vector), self.assertRaises(ValueError):
+                norm.evaluate((1., 0., 0.), vector)
+
+    def test_normalization_is_scale_invariant(self):
+        check = PerpendicularityCheck("side", "datum", 10., .01)
+        for scale in (1e-300, 1e300):
+            result = check.evaluate((scale, scale, 0.), (scale, 0., 0.))
+            self.assertAlmostEqual(result.measured_value, 10. / math.sqrt(2.))
+            self.assertFalse(result.passed)
+
     def test_true_position_rfs(self):
         check = TruePositionCheck(
             feature_name="Hole_1",
