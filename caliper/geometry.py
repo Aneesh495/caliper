@@ -412,7 +412,7 @@ class TriangleMesh:
             if n_mag > 1e-12:
                 nx, ny, nz = cx / n_mag, cy / n_mag, cz / n_mag
             else:
-                nx, ny, nz = 0.0, 0.0, 1.0
+                nx, ny, nz = 0.0, 0.0, 0.0 # No oriented surface: unsigned distance.
 
             diff = (p[0] - best_q[0], p[1] - best_q[1], p[2] - best_q[2])
             sign = 1.0 if (diff[0]*nx + diff[1]*ny + diff[2]*nz) >= 0.0 else -1.0

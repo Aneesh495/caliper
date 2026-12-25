@@ -34,6 +34,16 @@ def _try_load_native_library():
                 continue
     return None
 
+def _point_segment_closest(p, a, b):
+    edge = tuple(y-x for x,y in zip(a,b))
+    length_squared = math.fsum(v*v for v in edge)
+    if length_squared == 0.0:
+        return a, math.dist(p,a)
+    t = max(0.0, min(1.0, math.fsum((v-x)*e for v,x,e in zip(p,a,edge))/length_squared))
+    q = tuple(x+t*e for x,e in zip(a,edge))
+    return q, math.dist(p,q)
+
+
 def point_triangle_closest_pt(p: Tuple[float, float, float],
                               tri: Tuple[Tuple[float, float, float],
                                          Tuple[float, float, float],
@@ -45,6 +55,12 @@ def point_triangle_closest_pt(p: Tuple[float, float, float],
     a, b, c = tri
     ab = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
     ac = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
+    normal = (ab[1]*ac[2]-ab[2]*ac[1], ab[2]*ac[0]-ab[0]*ac[2],
+              ab[0]*ac[1]-ab[1]*ac[0])
+    if normal == (0.0,0.0,0.0):
+        # The convex hull of collinear vertices is the union of these segments.
+        return min((_point_segment_closest(p,x,y) for x,y in ((a,b),(b,c),(c,a))),
+                   key=lambda result:result[1])
     ap = (p[0] - a[0], p[1] - a[1], p[2] - a[2])
 
     d1 = ab[0]*ap[0] + ab[1]*ap[1] + ab[2]*ap[2]

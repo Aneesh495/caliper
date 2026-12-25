@@ -51,5 +51,18 @@ def test_rgb_colormap: bool =
   let ok_lo = f64.abs r_lo < 1e-6 && f64.abs (b_lo - 1.0) < 1e-6
   in ok_mid && ok_hi && ok_lo
 
+def test_degenerate_distance: bool =
+  let repeated: triangle = ((0.0,0.0,0.0),(0.0,0.0,0.0),(2.0,0.0,0.0))
+  let collinear: triangle = ((1.0,0.0,0.0),(0.0,0.0,0.0),(2.0,0.0,0.0))
+  let collapsed: triangle = ((0.0,0.0,0.0),(0.0,0.0,0.0),(0.0,0.0,0.0))
+  let (q1,d1) = point_triangle_closest (1.0,1.0,0.0) repeated
+  let (q2,d2) = point_triangle_closest (1.0,1.0,0.0) collinear
+  let (q3,d3) = point_triangle_closest (1.0,1.0,0.0) collapsed
+  let signed = point_mesh_signed_distance (1.0,0.0,-1.0) [repeated]
+  in v3_dist q1 (1.0,0.0,0.0) < 1e-6 && f64.abs (d1-1.0) < 1e-6 &&
+     v3_dist q2 (1.0,0.0,0.0) < 1e-6 && f64.abs (d2-1.0) < 1e-6 &&
+     v3_dist q3 (0.0,0.0,0.0) < 1e-6 && f64.abs (d3-f64.sqrt 2.0) < 1e-6 &&
+     f64.abs (signed.signed_distance-1.0) < 1e-6
+
 entry main: bool =
-  test_voronoi_regions && test_signed_distance && test_rgb_colormap
+  test_voronoi_regions && test_signed_distance && test_rgb_colormap && test_degenerate_distance

@@ -72,6 +72,27 @@ static bool test_bridge_gdt(void) {
     return true;
 }
 
+static bool test_degenerate_inspection(void) {
+    CaliperEngine *engine = caliper_engine_create(1);
+    CaliperMesh *cad = caliper_mesh_create(2);
+    CaliperPointCloud *scan = caliper_pointcloud_create(1, false, true, false);
+    cad->triangles[0].v0 = (CaliperVec3){0.0,0.0,10.0};
+    cad->triangles[0].v1 = (CaliperVec3){2.0,0.0,10.0};
+    cad->triangles[0].v2 = (CaliperVec3){0.0,2.0,10.0};
+    cad->triangles[1].v0 = (CaliperVec3){0.0,0.0,0.0};
+    cad->triangles[1].v1 = (CaliperVec3){0.0,0.0,0.0};
+    cad->triangles[1].v2 = (CaliperVec3){2.0,0.0,0.0};
+    scan->x[0]=1.0; scan->y[0]=0.0; scan->z[0]=-1.0;
+    CaliperInspectionSummary summary;
+    assert(caliper_run_inspection(engine,scan,cad,2.0,&summary));
+    assert(fabs(scan->deviation[0]-1.0)<1e-12);
+    assert(fabs(summary.rmse_mm-1.0)<1e-12);
+    caliper_pointcloud_free(scan);
+    caliper_mesh_free(cad);
+    caliper_engine_free(engine);
+    return true;
+}
+
 int main(void) {
     printf("Running C Bridge Unit Tests...\n");
     bool insp_ok = test_bridge_inspection();
@@ -79,7 +100,8 @@ int main(void) {
     bool gdt_ok = test_bridge_gdt();
     printf("  GD&T evaluation:     %s\n", gdt_ok ? "PASSED" : "FAILED");
 
-    if (insp_ok && gdt_ok) {
+    bool degenerate_ok = test_degenerate_inspection();
+    if (insp_ok && gdt_ok && degenerate_ok) {
         printf("All C Bridge tests passed successfully.\n");
         return 0;
     }

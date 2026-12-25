@@ -34,7 +34,7 @@ type deviation_stats =
 -- Evaluates the exact closest point on triangle (A, B, C) to query point P.
 -- ----------------------------------------------------------------------------
 
-def point_triangle_closest (p: vec3) ((a, b, c): triangle): (vec3, f64) =
+def point_triangle_nondegenerate (p: vec3) ((a, b, c): triangle): (vec3, f64) =
   let ab = v3_sub b a
   let ac = v3_sub c a
   let ap = v3_sub p a
@@ -87,6 +87,28 @@ def point_triangle_closest (p: vec3) ((a, b, c): triangle): (vec3, f64) =
                                 let w = vc * denom
                                 let q = v3_add a (v3_add (v3_scale v ab) (v3_scale w ac))
                                 in (q, v3_dist p q)
+
+-- A zero-area triangle has no interior surface. Its convex hull is a
+-- union of segments (including collapsed points); avoid 0/0 in the
+-- Voronoi edge and face formulas.
+def point_segment_closest (p: vec3) (a: vec3) (b: vec3): (vec3, f64) =
+  let edge = v3_sub b a
+  let length_sq = v3_norm_sq edge
+  let t = if length_sq == 0.0 then 0.0
+          else f64.max 0.0 (f64.min 1.0 (v3_dot (v3_sub p a) edge / length_sq))
+  let q = v3_add a (v3_scale t edge)
+  in (q, v3_dist p q)
+
+def point_triangle_closest (p: vec3) ((a,b,c): triangle): (vec3, f64) =
+  let normal = v3_cross (v3_sub b a) (v3_sub c a)
+  in if normal.0 == 0.0 && normal.1 == 0.0 && normal.2 == 0.0 then
+       let (qa, da) = point_segment_closest p a b
+       let (qb, db) = point_segment_closest p b c
+       let (qc, dc) = point_segment_closest p c a
+       in if da <= db && da <= dc then (qa, da)
+          else if db <= dc then (qb, db)
+          else (qc, dc)
+     else point_triangle_nondegenerate p (a,b,c)
 
 -- ----------------------------------------------------------------------------
 -- Signed Distance to Triangle Mesh
