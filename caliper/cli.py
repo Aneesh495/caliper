@@ -224,6 +224,7 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
     print("-" * 68)
 
 
+    supported = True
     for n_pts in sizes:
         pts = sample_mesh_surface(cad, target_count=n_pts, seed=42)
         cloud = PointCloud(points=pts)
@@ -232,10 +233,20 @@ def cmd_benchmark(args: argparse.Namespace) -> int:
         t0 = time.perf_counter()
         _ = pipeline.run(nominal_mesh=cad, scanned_points=cloud)
         dt = time.perf_counter() - t0
-        rate = float(n_pts) / max(dt, 1e-6)
+        if not math.isfinite(dt) or dt <= 0:
+            supported = False
+            print(f"{n_pts:<10,} {len(cad):<12,} {'unavailable':<15} {'unavailable':<20} UNRESOLVED")
+            continue
+        rate = float(n_pts) / dt
+        if not math.isfinite(rate):
+            supported = False
+            print(f"{n_pts:<10,} {len(cad):<12,} {dt*1000.0:<15.6g} {'unavailable':<20} UNRESOLVED")
+            continue
+        print(f"{n_pts:<10,} {len(cad):<12,} {dt*1000.0:<15.6g} {rate:<20,.0f} {TermColor.GREEN}PASS{TermColor.RESET}")
 
-        print(f"{n_pts:<10,} {len(cad):<12,} {dt*1000.0:<15.1f} {rate:<20,.0f} {TermColor.GREEN}PASS{TermColor.RESET}")
-
+    if not supported:
+        print("\nBenchmark timing evidence incomplete.", file=sys.stderr)
+        return 1
     print("\nBenchmark pass completed successfully.")
     return 0
 
