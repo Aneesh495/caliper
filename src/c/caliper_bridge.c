@@ -70,6 +70,14 @@ static inline CaliperVec3 v3_cross(CaliperVec3 a, CaliperVec3 b) {
  * Exact Point to Triangle Distance via Voronoi Regions
  * ---------------------------------------------------------------------------- */
 
+static CaliperVec3 point_segment_closest(CaliperVec3 p, CaliperVec3 a, CaliperVec3 b) {
+    CaliperVec3 edge = v3_sub(b,a);
+    double len_sq = v3_norm_sq(edge);
+    double t = len_sq == 0.0 ? 0.0 : v3_dot(v3_sub(p,a),edge)/len_sq;
+    t = fmax(0.0,fmin(1.0,t));
+    return v3_add(a,v3_scale(t,edge));
+}
+
 static void point_triangle_closest_pt(CaliperVec3 p, CaliperTriangle tri, CaliperVec3 *closest_out, double *dist_out) {
     CaliperVec3 a = tri.v0;
     CaliperVec3 b = tri.v1;
@@ -77,6 +85,21 @@ static void point_triangle_closest_pt(CaliperVec3 p, CaliperTriangle tri, Calipe
 
     CaliperVec3 ab = v3_sub(b, a);
     CaliperVec3 ac = v3_sub(c, a);
+    CaliperVec3 normal = v3_cross(ab,ac);
+    if (normal.x == 0.0 && normal.y == 0.0 && normal.z == 0.0) {
+        CaliperVec3 points[3] = {point_segment_closest(p,a,b), point_segment_closest(p,b,c),
+                                  point_segment_closest(p,c,a)};
+        *closest_out = points[0];
+        *dist_out = v3_norm(v3_sub(p,points[0]));
+        for (int i=1;i<3;++i) {
+            double distance = v3_norm(v3_sub(p,points[i]));
+            if (distance < *dist_out) {
+                *closest_out = points[i];
+                *dist_out = distance;
+            }
+        }
+        return;
+    }
     CaliperVec3 ap = v3_sub(p, a);
 
     double d1 = v3_dot(ab, ap);
@@ -193,7 +216,7 @@ bool caliper_run_inspection(
         CaliperVec3 p = (CaliperVec3){scan_pc->x[i], scan_pc->y[i], scan_pc->z[i]};
         double best_dist = 1e30;
         CaliperVec3 best_q = p;
-        CaliperVec3 best_n = (CaliperVec3){0.0, 0.0, 1.0};
+        CaliperVec3 best_n = (CaliperVec3){0.0, 0.0, 0.0};
 
         for (size_t j = 0; j < m; ++j) {
             CaliperVec3 cur_q;
@@ -208,6 +231,8 @@ bool caliper_run_inspection(
                 double n_len = v3_norm(norm_raw);
                 if (n_len > 1e-12) {
                     best_n = v3_scale(1.0 / n_len, norm_raw);
+                } else {
+                    best_n = (CaliperVec3){0.0, 0.0, 0.0}; /* No orientation. */
                 }
             }
         }
