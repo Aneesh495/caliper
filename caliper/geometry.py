@@ -176,12 +176,12 @@ class PointCloud:
             f.write("end_header\n")
 
             for i, p in enumerate(self.points):
-                line = [f"{p[0]:.6f}", f"{p[1]:.6f}", f"{p[2]:.6f}"]
+                line = [f"{p[0]:.17g}", f"{p[1]:.17g}", f"{p[2]:.17g}"]
                 if self.has_normals:
                     n = self.normals[i]
-                    line.extend([f"{n[0]:.6f}", f"{n[1]:.6f}", f"{n[2]:.6f}"])
+                    line.extend([f"{n[0]:.17g}", f"{n[1]:.17g}", f"{n[2]:.17g}"])
                 if self.has_deviations:
-                    line.append(f"{self.deviations[i]:.6f}")
+                    line.append(f"{self.deviations[i]:.17g}")
                 if self.has_colors:
                     c = self.colors[i]
                     r = max(0, min(255, int(c[0] * 255)))
