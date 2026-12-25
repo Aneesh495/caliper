@@ -44,8 +44,17 @@ def v3_cross ((x1, y1, z1): vec3) ((x2, y2, z2): vec3): vec3 =
 def v3_norm_sq (v: vec3): f64 =
   v3_dot v v
 
-def v3_norm (v: vec3): f64 =
-  f64.sqrt (v3_norm_sq v)
+def v3_norm ((x, y, z): vec3): f64 =
+  let scale = f64.max (f64.abs x) (f64.max (f64.abs y) (f64.abs z))
+  -- Finite nonzero inputs can have a representable norm even when the
+  -- unscaled squares overflow or underflow. Preserve zero/nonfinite behavior.
+  in if scale > 0.0 && scale <= 1.7976931348623157e308
+     then
+       let a = x / scale
+       let b = y / scale
+       let c = z / scale
+       in scale * f64.sqrt (a*a + b*b + c*c)
+     else f64.sqrt (v3_norm_sq (x, y, z))
 
 def v3_normalize (v: vec3): vec3 =
   let n = v3_norm v
