@@ -56,9 +56,49 @@ def spatial_residual_summary(points, deviations, cell_size_mm: float, origin=(0.
             "worst_cell_rmse_mm": scale*math.sqrt(max(means))}
 
 
+def spatial_phase_sensitivity(points, deviations, cell_size_mm: float,
+                              origin=(0.0, 0.0, 0.0), *, phase_offsets=None) -> Dict[str, Any]:
+    """Sample sensitivity to grid alignment without claiming a continuous bound.
+
+    Offsets are fractional cell widths in [0, 1), with at most 64 distinct
+    entries. The default eight half-cell translations form a finite diagnostic,
+    not proof that intermediate phases or area-weighted errors are bounded.
+    """
+    if phase_offsets is None:
+        phase_offsets = [(x, y, z) for x in (0.0, 0.5)
+                         for y in (0.0, 0.5) for z in (0.0, 0.5)]
+    if not 1 <= len(phase_offsets) <= 64:
+        raise ValueError("expected 1 to 64 distinct phase offsets")
+    if len(origin) != 3 or not all(math.isfinite(x) for x in origin):
+        raise ValueError("grid origin must contain three finite coordinates")
+    if not math.isfinite(cell_size_mm) or cell_size_mm <= 0:
+        raise ValueError("cell size must be positive and finite")
+    samples = []
+    seen = set()
+    for offset in phase_offsets:
+        if len(offset) != 3 or not all(math.isfinite(x) and 0 <= x < 1 for x in offset):
+            raise ValueError("phase offsets must contain three finite fractions in [0, 1)")
+        key = tuple(offset)
+        if key in seen:
+            raise ValueError("duplicate phase offset")
+        seen.add(key)
+        shifted = tuple(o + cell_size_mm*f for o, f in zip(origin, offset))
+        summary = spatial_residual_summary(points, deviations, cell_size_mm, shifted)
+        samples.append({"phase_offset": list(offset), "origin_mm": list(shifted),
+                        "occupied_cells": summary["occupied_cells"],
+                        "cell_balanced_rmse_mm": summary["cell_balanced_rmse_mm"]})
+    values = [s["cell_balanced_rmse_mm"] for s in samples]
+    hi = max(values)
+    root = hi*math.sqrt(math.fsum((v/hi)**2 for v in values)/len(values)) if hi else 0.0
+    return {"phase_count": len(samples), "samples": samples,
+            "min_cell_rmse_mm": min(values), "max_cell_rmse_mm": hi,
+            "mean_cell_mse_root_mm": root}
+
+
 def generate_json_manifest(result: InspectionResult, indent: int = 2, *,
                            spatial_cell_size_mm: Optional[float] = None,
-                           spatial_origin=(0.0, 0.0, 0.0)) -> str:
+                           spatial_origin=(0.0, 0.0, 0.0),
+                           spatial_phase_offsets=None) -> str:
     """Generate machine-readable JSON quality inspection manifest.
 
     Args:
@@ -109,6 +149,12 @@ def generate_json_manifest(result: InspectionResult, indent: int = 2, *,
         data["spatial_residual_diagnostic"] = spatial_residual_summary(
             result.scanned_points.points, result.signed_deviations,
             spatial_cell_size_mm, spatial_origin)
+    if spatial_phase_offsets is not None:
+        if spatial_cell_size_mm is None:
+            raise ValueError("phase offsets require a spatial cell size")
+        data["spatial_phase_diagnostic"] = spatial_phase_sensitivity(
+            result.scanned_points.points, result.signed_deviations,
+            spatial_cell_size_mm, spatial_origin, phase_offsets=spatial_phase_offsets)
     return json.dumps(data, indent=indent)
 
 
