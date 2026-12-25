@@ -82,5 +82,14 @@ def test_cholesky_6x6: bool =
     loop s = 0.0 for i < 6 do s + (Hx[i] - g[i])**2.0
   in ok && (f64.sqrt diff_sq < 1e-8)
 
+-- A finite representable norm must not overflow or underflow just because
+-- its square is outside the f64 exponent range.
+def test_scaled_norm: bool =
+  let large = v3_norm (3.0e200, -4.0e200, 0.0)
+  let small = v3_norm (3.0e-200, 4.0e-200, 0.0)
+  in f64.abs (large / 5.0e200 - 1.0) < 1e-12
+     && f64.abs (small / 5.0e-200 - 1.0) < 1e-12
+     && v3_norm (0.0, 0.0, 0.0) == 0.0
+
 entry main: bool =
-  test_vector_ops && test_matrix_inv && test_eigensolver && test_cholesky_6x6
+  test_vector_ops && test_scaled_norm && test_matrix_inv && test_eigensolver && test_cholesky_6x6
