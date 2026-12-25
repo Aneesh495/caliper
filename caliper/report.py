@@ -19,7 +19,46 @@ if TYPE_CHECKING:
     from caliper.pipeline import InspectionResult
 
 
-def generate_json_manifest(result: InspectionResult, indent: int = 2) -> str:
+def spatial_residual_summary(points, deviations, cell_size_mm: float, origin=(0.0, 0.0, 0.0)) -> Dict[str, Any]:
+    """Compare point and occupied-cell weighted residuals on an explicit grid.
+
+    Cells receive equal weight, not estimated surface area. This is a diagnostic,
+    never a tolerance disposition or a correction for within-cell sampling bias.
+    """
+    if not math.isfinite(cell_size_mm) or cell_size_mm <= 0:
+        raise ValueError("cell size must be positive and finite")
+    if len(origin) != 3 or not all(math.isfinite(x) for x in origin):
+        raise ValueError("grid origin must contain three finite coordinates")
+    if len(points) != len(deviations) or not points:
+        raise ValueError("expected one residual for each nonempty point set")
+    if not all(math.isfinite(d) for d in deviations):
+        raise ValueError("residuals must be finite")
+    scale = max(abs(d) for d in deviations)
+    cells = {}
+    for point, d in zip(points, deviations):
+        if len(point) != 3 or not all(math.isfinite(x) for x in point):
+            raise ValueError("points must contain three finite coordinates")
+        coordinates = [(x-o)/cell_size_mm for x, o in zip(point, origin)]
+        if not all(math.isfinite(x) for x in coordinates):
+            raise ValueError("grid coordinate out of range")
+        key = tuple(math.floor(x) for x in coordinates)
+        cells.setdefault(key, []).append((d/scale)**2 if scale else 0.0)
+    counts = [len(v) for v in cells.values()]
+    sums = [math.fsum(v) for v in cells.values()]
+    total = len(points)
+    means = [s/n for s, n in zip(sums, counts)]
+    return {"cell_size_mm": cell_size_mm, "origin_mm": list(origin),
+            "occupied_cells": len(cells), "point_count": total,
+            "max_cell_fraction": max(counts)/total,
+            "effective_cells": total**2/sum(n*n for n in counts),
+            "point_rmse_mm": scale*math.sqrt(math.fsum(sums)/total),
+            "cell_balanced_rmse_mm": scale*math.sqrt(math.fsum(means)/len(means)),
+            "worst_cell_rmse_mm": scale*math.sqrt(max(means))}
+
+
+def generate_json_manifest(result: InspectionResult, indent: int = 2, *,
+                           spatial_cell_size_mm: Optional[float] = None,
+                           spatial_origin=(0.0, 0.0, 0.0)) -> str:
     """Generate machine-readable JSON quality inspection manifest.
 
     Args:
@@ -66,6 +105,10 @@ def generate_json_manifest(result: InspectionResult, indent: int = 2) -> str:
             for d in result.defects
         ],
     }
+    if spatial_cell_size_mm is not None:
+        data["spatial_residual_diagnostic"] = spatial_residual_summary(
+            result.scanned_points.points, result.signed_deviations,
+            spatial_cell_size_mm, spatial_origin)
     return json.dumps(data, indent=indent)
 
 
