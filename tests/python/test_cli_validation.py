@@ -22,6 +22,28 @@ def run_cli(*args):
 
 
 class TestCliValidation(unittest.TestCase):
+    def test_benchmark_uses_measured_positive_duration_and_reports_missing_support(self):
+        import argparse
+        import contextlib
+        import io
+        from unittest.mock import patch
+        from caliper.cli import cmd_benchmark
+        for times, expected_status, expected_text in (
+            ([0., 5e-7, 0., 1e-3], 0, "800,000,000"),
+            ([1., 1., 0., 1e-3], 1, "UNRESOLVED"),
+        ):
+            out = io.StringIO()
+            with self.subTest(times=times), \
+                 patch("caliper.synthetic.generate_engine_piston_mesh", return_value=[0]), \
+                 patch("caliper.synthetic.sample_mesh_surface", return_value=[(0., 0., 0.)]), \
+                 patch("caliper.cli.InspectionPipeline"), \
+                 patch("caliper.cli.time.perf_counter", side_effect=times), \
+                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cmd_benchmark(argparse.Namespace(quick=True)), expected_status)
+                self.assertIn(expected_text, out.getvalue())
+                if expected_status:
+                    self.assertNotIn("completed successfully", out.getvalue())
+
     def test_invalid_tolerances_are_rejected(self):
         cases = [("--tolerance", v) for v in ("-1", "0", "nan", "inf")]
         cases += [(opt, v) for opt in ("--flatness-tol", "--cylindricity-tol") for v in ("-1", "nan", "inf")]
