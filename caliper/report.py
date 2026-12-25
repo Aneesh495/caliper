@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
@@ -95,10 +96,65 @@ def spatial_phase_sensitivity(points, deviations, cell_size_mm: float,
             "mean_cell_mse_root_mm": root}
 
 
+def spatial_axis_phase_integral(points, deviations, cell_size_mm: float,
+                                origin=(0.0, 0.0, 0.0), *, axis: int) -> Dict[str, Any]:
+    """Exact phase partition on one selected axis, with other axes fixed.
+
+    Geometry uses rational arithmetic on the represented finite binary floats.
+    Occupancy changes only at a normalized coordinate's residue modulo one;
+    each open interval has constant assignments. Integrate cell MSE over the
+    complete unit phase using those interval widths, reporting essential
+    extrema. Residual arithmetic is floating point, not exact real arithmetic.
+    This is not a three-dimensional phase integral or a tolerance disposition.
+    The 256-point bound keeps the quadratic reference algorithm explicit.
+    """
+    if type(axis) is not int or not 0 <= axis <= 2:
+        raise ValueError("axis must be 0, 1, or 2")
+    if not 1 <= len(points) <= 256 or len(points) != len(deviations):
+        raise ValueError("exact axis phase expects 1 to 256 points and matching residuals")
+    if not math.isfinite(cell_size_mm) or cell_size_mm <= 0:
+        raise ValueError("cell size must be positive and finite")
+    if len(origin) != 3 or not all(math.isfinite(x) for x in origin):
+        raise ValueError("grid origin must contain three finite coordinates")
+    if not all(math.isfinite(d) for d in deviations):
+        raise ValueError("residuals must be finite")
+    h = Fraction(float(cell_size_mm))
+    origin_q = [Fraction(float(o)) for o in origin]
+    coords = []
+    for point in points:
+        if len(point) != 3 or not all(math.isfinite(x) for x in point):
+            raise ValueError("points must contain three finite coordinates")
+        coords.append(tuple((Fraction(float(x)) - o)/h for x, o in zip(point, origin_q)))
+    scale = max(abs(d) for d in deviations)
+    errors = [(d/scale)**2 if scale else 0.0 for d in deviations]
+    cuts = sorted({Fraction(0), Fraction(1), *(p[axis] % 1 for p in coords)})
+    values, weights, intervals = [], [], []
+    for start, end in zip(cuts, cuts[1:]):
+        phase = (start + end)/2
+        cells = {}
+        for point, error in zip(coords, errors):
+            key = tuple(math.floor(q-phase if j == axis else q)
+                        for j, q in enumerate(point))
+            cells.setdefault(key, []).append(error)
+        mse = math.fsum(math.fsum(v)/len(v) for v in cells.values())/len(cells)
+        values.append(mse)
+        weights.append(float(end-start))
+        intervals.append({"phase_start": str(start), "phase_end": str(end),
+                          "occupied_cells": len(cells),
+                          "cell_balanced_rmse_mm": scale*math.sqrt(min(1.0,mse))})
+    integrated = math.fsum(w*m for w,m in zip(weights,values))
+    return {"axis": axis, "cell_size_mm": cell_size_mm, "origin_mm": list(origin),
+            "interval_count": len(intervals), "intervals": intervals,
+            "essential_min_cell_rmse_mm": scale*math.sqrt(min(1.0,min(values))),
+            "essential_max_cell_rmse_mm": scale*math.sqrt(min(1.0,max(values))),
+            "integrated_cell_mse_root_mm": scale*math.sqrt(min(1.0,integrated))}
+
+
 def generate_json_manifest(result: InspectionResult, indent: int = 2, *,
                            spatial_cell_size_mm: Optional[float] = None,
                            spatial_origin=(0.0, 0.0, 0.0),
-                           spatial_phase_offsets=None) -> str:
+                           spatial_phase_offsets=None,
+                           spatial_phase_integral_axis=None) -> str:
     """Generate machine-readable JSON quality inspection manifest.
 
     Args:
@@ -155,6 +211,12 @@ def generate_json_manifest(result: InspectionResult, indent: int = 2, *,
         data["spatial_phase_diagnostic"] = spatial_phase_sensitivity(
             result.scanned_points.points, result.signed_deviations,
             spatial_cell_size_mm, spatial_origin, phase_offsets=spatial_phase_offsets)
+    if spatial_phase_integral_axis is not None:
+        if spatial_cell_size_mm is None:
+            raise ValueError("phase integral requires a spatial cell size")
+        data["spatial_axis_phase_integral"] = spatial_axis_phase_integral(
+            result.scanned_points.points, result.signed_deviations,
+            spatial_cell_size_mm, spatial_origin, axis=spatial_phase_integral_axis)
     return json.dumps(data, indent=indent)
 
 
