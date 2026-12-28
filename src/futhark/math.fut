@@ -56,11 +56,22 @@ def v3_norm ((x, y, z): vec3): f64 =
        in scale * f64.sqrt (a*a + b*b + c*c)
      else f64.sqrt (v3_norm_sq (x, y, z))
 
-def v3_normalize (v: vec3): vec3 =
-  let n = v3_norm v
-  in if n > 1e-12
-     then v3_scale (1.0 / n) v
-     else (0.0, 0.0, 0.0)
+def v3_normalize ((x, y, z): vec3): vec3 =
+  let scale = f64.max (f64.abs x) (f64.max (f64.abs y) (f64.abs z))
+  in if scale > 0.0 && scale <= 1.7976931348623157e308 then
+       let a = x / scale
+       let b = y / scale
+       let c = z / scale
+       let n = f64.sqrt (a*a + b*b + c*c)
+       -- Retain the near-zero convention without reconstructing a magnitude
+       -- that may be outside f64 even though the unit direction is finite.
+       in if scale > 1e-12 / n
+          then (a / n, b / n, c / n)
+          else (0.0, 0.0, 0.0)
+     else
+       let n = v3_norm (x, y, z)
+       in if n > 1e-12 then v3_scale (1.0 / n) (x, y, z)
+          else (0.0, 0.0, 0.0)
 
 def v3_dist (a: vec3) (b: vec3): f64 =
   v3_norm (v3_sub a b)
@@ -224,10 +235,20 @@ def sym_mat3_min_eigenvector (A: mat3) (l1: f64): vec3 =
 def quat_identity: quat = (1.0, 0.0, 0.0, 0.0)
 
 def quat_normalize ((w, x, y, z): quat): quat =
-  let n = f64.sqrt (w*w + x*x + y*y + z*z)
-  in if n > 1e-12
-     then (w / n, x / n, y / n, z / n)
-     else (1.0, 0.0, 0.0, 0.0)
+  let scale = f64.max (f64.max (f64.abs w) (f64.abs x))
+                      (f64.max (f64.abs y) (f64.abs z))
+  in if scale > 0.0 && scale <= 1.7976931348623157e308 then
+       let a = w / scale
+       let b = x / scale
+       let c = y / scale
+       let d = z / scale
+       let n = f64.sqrt (a*a + b*b + c*c + d*d)
+       in if scale > 1e-12 / n then (a / n, b / n, c / n, d / n)
+          else quat_identity
+     else
+       let n = f64.sqrt (w*w + x*x + y*y + z*z)
+       in if n > 1e-12 then (w / n, x / n, y / n, z / n)
+          else quat_identity
 
 def quat_to_mat3 ((w, x, y, z): quat): mat3 =
   let (w_n, x_n, y_n, z_n) = quat_normalize (w, x, y, z)
