@@ -133,17 +133,44 @@ class PointCloud:
             c02 = sum((pt[0] - cx)*(pt[2] - cz) for pt in cluster) / len(cluster)
             c12 = sum((pt[1] - cy)*(pt[2] - cz) for pt in cluster) / len(cluster)
 
-            # Cross product heuristic for smallest principal axis
-            r0 = (c00, c01, c02)
-            r1 = (c01, c11, c12)
-            raw_nx = r0[1]*r1[2] - r0[2]*r1[1]
-            raw_ny = r0[2]*r1[0] - r0[0]*r1[2]
-            raw_nz = r0[0]*r1[1] - r0[1]*r1[0]
-            mag = math.sqrt(raw_nx**2 + raw_ny**2 + raw_nz**2)
-            if mag < 1e-9:
+            # Cyclic Jacobi diagonalization of the symmetric covariance.
+            # Scale first so convergence depends on the local geometry,
+            # not on the units (metres, millimetres, or very small scans).
+            a = [[c00,c01,c02],[c01,c11,c12],[c02,c12,c22]]
+            scale = max(abs(x) for row in a for x in row)
+            if scale == 0.0:
                 nx, ny, nz = 0.0, 0.0, 1.0
             else:
-                nx, ny, nz = raw_nx / mag, raw_ny / mag, raw_nz / mag
+                a = [[x/scale for x in row] for row in a]
+                vectors = [[float(i==j) for j in range(3)] for i in range(3)]
+                for _ in range(24):
+                    i,j=max(((0,1),(0,2),(1,2)), key=lambda ij: abs(a[ij[0]][ij[1]]))
+                    off=a[i][j]
+                    if abs(off) <= 1e-15:
+                        break
+                    angle=0.5*math.atan2(2*off,a[j][j]-a[i][i])
+                    cos,sin=math.cos(angle),math.sin(angle)
+                    di,dj=a[i][i],a[j][j]
+                    a[i][i]=cos*cos*di-2*cos*sin*off+sin*sin*dj
+                    a[j][j]=sin*sin*di+2*cos*sin*off+cos*cos*dj
+                    a[i][j]=a[j][i]=0.0
+                    for k_axis in range(3):
+                        if k_axis != i and k_axis != j:
+                            x,y=a[k_axis][i],a[k_axis][j]
+                            a[k_axis][i]=a[i][k_axis]=cos*x-sin*y
+                            a[k_axis][j]=a[j][k_axis]=sin*x+cos*y
+                        x,y=vectors[k_axis][i],vectors[k_axis][j]
+                        vectors[k_axis][i]=cos*x-sin*y
+                        vectors[k_axis][j]=sin*x+cos*y
+                indices=sorted(range(3),key=lambda i:a[i][i])
+                if a[indices[1]][indices[1]] <= 1e-14:
+                    # Rank-zero or rank-one neighbourhood has no unique
+                    # plane normal; retain the documented fallback.
+                    nx,ny,nz=0.0,0.0,1.0
+                else:
+                    vmin=[row[indices[0]] for row in vectors]
+                    length=math.hypot(*vmin)
+                    nx,ny,nz=(x/length for x in vmin)
 
             # Orient towards viewpoint
             vdir = (viewpoint[0] - p[0], viewpoint[1] - p[1], viewpoint[2] - p[2])
