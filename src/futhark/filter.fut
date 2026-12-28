@@ -11,8 +11,8 @@ import "math"
 -- ----------------------------------------------------------------------------
 -- Statistical Outlier Removal (SOR)
 --
--- Computes the mean Euclidean distance of each point to its k nearest neighbors
--- (or local spatial sample), derives global Gaussian distribution (mu, sigma),
+-- Computes mean Euclidean distance to a deterministic spread sample of k
+-- other rows (all other rows when k >= n-1), derives distribution (mu, sigma),
 -- and flags points beyond (mu + alpha * sigma) as noise artifacts.
 -- ----------------------------------------------------------------------------
 
@@ -22,17 +22,18 @@ def sor_filter [n] (pts: [n]vec3) (k_sample: i64) (alpha: f64): [n]bool =
     let effective_k = i64.min (n - 1) (i64.max 1 k_sample)
     -- Compute average distance of each point to sampled neighboring points
     let mean_dists =
-      map (\p ->
-        -- Compute sorted distances to a window of points
-        let stride = i64.max 1 (n / effective_k)
+      tabulate n (\i ->
+        -- Enumerate evenly spaced ranks in the set excluding the query row.
+        -- Ranks are distinct since effective_k <= n-1.
         let sampled =
           tabulate effective_k (\idx ->
-            let target_idx = (idx * stride) % n
-            in v3_dist p pts[target_idx]
+            let rank = (idx * (n - 1)) / effective_k
+            let target_idx = if rank >= i then rank + 1 else rank
+            in v3_dist pts[i] pts[target_idx]
           )
         let sum_d = reduce (+) 0.0 sampled
         in sum_d / f64.i64 effective_k
-      ) pts
+      )
 
     let global_mu = (reduce (+) 0.0 mean_dists) / f64.i64 n
     let var_sum =
