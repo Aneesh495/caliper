@@ -36,6 +36,24 @@ class TestPointCloud(unittest.TestCase):
             # Planar normal should point predominantly along +/- Z
             self.assertGreater(abs(n[2]), 0.90)
 
+    def test_covariance_normals_respect_vertical_tilted_and_small_planes(self):
+        planes = [
+            ((1.0,0.0,0.0),(0.0,1.0,0.0),(0.0,0.0,1.0)),
+            ((0.0,1.0,0.0),(1.0,0.0,0.0),(0.0,0.0,1.0)),
+            ((1.0,1.0,1.0),(1.0,-1.0,0.0),(1.0,1.0,-2.0)),
+        ]
+        for normal, u, v in planes:
+            mag = math.hypot(*normal)
+            expected = tuple(a/mag for a in normal)
+            for scale in (1.0, 1e-9, 1e6):
+                points = [tuple(scale*(i*a+j*b) for a,b in zip(u,v))
+                          for i in (-2,-1,0,1,2) for j in (-2,-1,0,1,2)]
+                cloud = PointCloud(points)
+                cloud.estimate_normals(k=len(points), viewpoint=tuple(100*scale*a for a in expected))
+                for actual in cloud.normals:
+                    self.assertAlmostEqual(math.hypot(*actual), 1.0, places=12)
+                    self.assertGreater(sum(a*b for a,b in zip(actual, expected)), 1-1e-10)
+
     def test_ply_rejects_malformed_elements_before_vertex_rows(self):
         with tempfile.TemporaryDirectory() as folder:
             cloud_path = os.path.join(folder, "preceding.ply")
