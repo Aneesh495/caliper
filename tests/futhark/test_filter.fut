@@ -42,5 +42,14 @@ def test_bilateral_smoothing: bool =
   let smoothed_z_err = reduce (+) 0.0 (map (\p -> f64.abs p.2) smoothed)
   in smoothed_z_err < initial_z_err
 
+-- A two-point dataset has two equally distant points; neither should be
+-- rejected merely because the deterministic sampler counted itself.
+def test_sor_excludes_self: bool =
+  let pts: [2]vec3 = [(0.0, 0.0, 0.0), (4.0, 0.0, 0.0)]
+  let reverse_pts: [2]vec3 = [pts[1], pts[0]]
+  let flags = sor_filter pts 1 0.0
+  let reversed_flags = sor_filter reverse_pts 1 0.0
+  in all id flags && all id reversed_flags
+
 entry main: bool =
-  test_sor_outlier_detection && test_bilateral_smoothing
+  test_sor_outlier_detection && test_sor_excludes_self && test_bilateral_smoothing
