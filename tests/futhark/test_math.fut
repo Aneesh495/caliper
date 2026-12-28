@@ -91,5 +91,17 @@ def test_scaled_norm: bool =
      && f64.abs (small / 5.0e-200 - 1.0) < 1e-12
      && v3_norm (0.0, 0.0, 0.0) == 0.0
 
+-- Scale invariance of unit directions and rotations at finite extreme magnitudes.
+def test_normalize_extreme: bool =
+  let v = v3_normalize (1.7e308, 1.7e308, 0.0)
+  let R = quat_to_mat3 (1.0e200, 0.0, 0.0, 1.0e200)
+  let rotated = mat3_mul_v3 R (1.0, 0.0, 0.0)
+  let tiny = quat_normalize (1.0e-200, 0.0, 0.0, 0.0)
+  in f64.abs (v.0 - 1.0 / f64.sqrt 2.0) < 1e-12
+     && f64.abs (v.1 - 1.0 / f64.sqrt 2.0) < 1e-12
+     && f64.abs (rotated.0) < 1e-12 && f64.abs (rotated.1 - 1.0) < 1e-12
+     && tiny == quat_identity
+     && v3_normalize (1.0e-200, 0.0, 0.0) == (0.0, 0.0, 0.0)
+
 entry main: bool =
-  test_vector_ops && test_scaled_norm && test_matrix_inv && test_eigensolver && test_cholesky_6x6
+  test_vector_ops && test_scaled_norm && test_normalize_extreme && test_matrix_inv && test_eigensolver && test_cholesky_6x6
