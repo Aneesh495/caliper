@@ -1,0 +1,56 @@
+name: Deploy GitHub Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and verify public artifact
+        run: |
+          make test-c test-python
+          python3 -m caliper.cli scenario --name piston --points 500 --output-dir artifacts/pages
+          mkdir _site
+          cp artifacts/pages/dashboard.html _site/index.html
+          npm install --prefix /tmp/caliper-pages-deps --no-audit --no-fund --ignore-scripts three@0.128.0
+          cp /tmp/caliper-pages-deps/node_modules/three/build/three.min.js _site/three.min.js
+          cp /tmp/caliper-pages-deps/node_modules/three/examples/js/controls/OrbitControls.js _site/OrbitControls.js
+          cp /tmp/caliper-pages-deps/node_modules/three/LICENSE _site/THREE-LICENSE.txt
+          sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js|./three.min.js|;s|https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js|./OrbitControls.js|' _site/index.html
+          test -s _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
