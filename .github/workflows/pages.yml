@@ -35,6 +35,9 @@ jobs:
           cp /tmp/caliper-pages-deps/node_modules/three/examples/js/controls/OrbitControls.js _site/OrbitControls.js
           cp /tmp/caliper-pages-deps/node_modules/three/LICENSE _site/THREE-LICENSE.txt
           sed -i 's|https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js|./three.min.js|;s|https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js|./OrbitControls.js|' _site/index.html
+          sed -i 's|ISO 1101 / ASME Y14.5|Synthetic scan / reference CAD|;s|Inline Production QC Cell #4|Research demo only|' _site/index.html
+          grep -q 'Synthetic scan / reference CAD' _site/index.html
+          grep -q 'Research demo only' _site/index.html
           test -s _site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
