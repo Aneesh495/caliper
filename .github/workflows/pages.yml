@@ -30,7 +30,7 @@ jobs:
           python3 -m caliper.cli scenario --name piston --points 500 --output-dir artifacts/pages
           mkdir _site
           cp artifacts/pages/dashboard.html _site/index.html
-          npm install --prefix /tmp/caliper-pages-deps --no-audit --no-fund --ignore-scripts three@0.128.0
+          npm install --prefix /tmp/caliper-pages-deps --no-audit --no-fund --ignore-scripts three@0.128.0 playwright@1.62.1
           cp /tmp/caliper-pages-deps/node_modules/three/build/three.min.js _site/three.min.js
           cp /tmp/caliper-pages-deps/node_modules/three/examples/js/controls/OrbitControls.js _site/OrbitControls.js
           cp /tmp/caliper-pages-deps/node_modules/three/LICENSE _site/THREE-LICENSE.txt
@@ -39,6 +39,8 @@ jobs:
           grep -q 'Synthetic scan / reference CAD' _site/index.html
           grep -q 'Research demo only' _site/index.html
           test -s _site/index.html
+          /tmp/caliper-pages-deps/node_modules/.bin/playwright install --with-deps chromium --only-shell
+          NODE_PATH=/tmp/caliper-pages-deps/node_modules node tools/test_pages_browser.cjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
