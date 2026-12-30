@@ -130,10 +130,12 @@ def generate_html_viewer(
             overflow: hidden;
             display: flex;
             height: 100vh;
-            width: 100vw;
+            height: 100dvh;
+            width: 100%;
         }}
         #viewport-container {{
-            flex: 1;
+            flex: 1 1 0;
+            min-width: 0;
             position: relative;
             background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
             height: 100%;
@@ -144,15 +146,22 @@ def generate_html_viewer(
             display: block;
         }}
         #sidebar {{
-            width: 440px;
+            flex: 0 0 clamp(390px, 36vw, 500px);
+            min-width: 0;
             background-color: var(--bg-secondary);
             border-left: 1px solid var(--border);
             overflow-y: auto;
+            overflow-x: hidden;
             display: flex;
             flex-direction: column;
             gap: 16px;
             padding: 20px;
             z-index: 10;
+        }}
+        .header-card, .section-card {{
+            min-width: 0;
+            flex-shrink: 0;
+            overflow-wrap: anywhere;
         }}
         .header-card {{
             background: linear-gradient(135deg, #1e293b, #0f172a);
@@ -171,6 +180,8 @@ def generate_html_viewer(
             color: var(--text-muted);
             display: flex;
             justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px 12px;
         }}
         .disposition-banner {{
             display: inline-block;
@@ -202,7 +213,7 @@ def generate_html_viewer(
         }}
         .metrics-grid {{
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 10px;
         }}
         .metric-box {{
@@ -221,8 +232,19 @@ def generate_html_viewer(
             font-weight: 700;
             margin-top: 2px;
         }}
+        .table-scroll {{
+            width: 100%;
+            min-width: 0;
+            overflow-x: auto;
+            scrollbar-color: var(--text-muted) var(--bg-card);
+        }}
+        .table-scroll:focus-visible, input:focus-visible {{
+            outline: 2px solid var(--accent);
+            outline-offset: -2px;
+        }}
         table {{
             width: 100%;
+            min-width: 410px;
             border-collapse: collapse;
             font-size: 0.8rem;
             margin-top: 4px;
@@ -288,7 +310,7 @@ def generate_html_viewer(
             flex-direction: column;
             gap: 6px;
             z-index: 5;
-            width: 240px;
+            width: min(240px, calc(100% - 48px));
         }}
         .legend-gradient {{
             height: 12px;
@@ -321,6 +343,30 @@ def generate_html_viewer(
             background: #111827;
             border-radius: 4px;
             margin-top: 6px;
+        }}
+        @media (max-width: 850px) {{
+            body {{
+                display: block;
+                height: auto;
+                min-height: 100vh;
+                min-height: 100dvh;
+                overflow: auto;
+            }}
+            #viewport-container {{
+                width: 100%;
+                height: 48vh;
+                height: 48dvh;
+                min-height: 300px;
+            }}
+            #sidebar {{
+                width: 100%;
+                border-left: 0;
+                border-top: 1px solid var(--border);
+                overflow: visible;
+                padding: 14px;
+            }}
+            #color-legend {{ bottom: 12px; left: 12px; width: min(240px, calc(100% - 24px)); }}
+            #probe-card {{ top: 12px; left: 12px; }}
         }}
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -404,19 +450,20 @@ def generate_html_viewer(
                     <span>Point Size</span>
                     <span id="point-size-val">2.5 px</span>
                 </div>
-                <input type="range" id="slider-point-size" min="1" max="10" step="0.5" value="2.5">
+                <input type="range" aria-label="Point size" id="slider-point-size" min="1" max="10" step="0.5" value="2.5">
             </div>
             <div class="control-group">
                 <div class="control-label">
                     <span>Cross-Section Clip Z</span>
                     <span id="clip-z-val">Off</span>
                 </div>
-                <input type="range" id="slider-clip-z" min="-100" max="100" step="1" value="100">
+                <input type="range" aria-label="Cross-section clip Z" id="slider-clip-z" min="-100" max="100" step="1" value="100">
             </div>
         </div>
 
         <div class="section-card">
-            <div class="section-title">GD&T Tolerance Verification</div>
+            <div class="section-title" id="gdt-title">GD&T Tolerance Verification</div>
+            <div class="table-scroll" role="region" aria-labelledby="gdt-title" tabindex="0">
             <table>
                 <thead>
                     <tr>
@@ -432,10 +479,12 @@ def generate_html_viewer(
                     {gdt_rows_html}
                 </tbody>
             </table>
+            </div>
         </div>
 
         <div class="section-card">
-            <div class="section-title">Morphological Defects ({len(result.defects)})</div>
+            <div class="section-title" id="defects-title">Morphological Defects ({len(result.defects)})</div>
+            <div class="table-scroll" role="region" aria-labelledby="defects-title" tabindex="0">
             <table>
                 <thead>
                     <tr>
@@ -450,6 +499,7 @@ def generate_html_viewer(
                     {defect_rows_html}
                 </tbody>
             </table>
+            </div>
         </div>
     </div>
 
@@ -468,7 +518,7 @@ def generate_html_viewer(
         camera.position.set(120, 100, 150);
 
         const renderer = new THREE.WebGLRenderer({{ canvas: canvas, antialias: true }});
-        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setSize(container.clientWidth, container.clientHeight, false);
         renderer.setPixelRatio(window.devicePixelRatio);
         renderer.localClippingEnabled = true;
 
@@ -576,7 +626,7 @@ def generate_html_viewer(
         window.addEventListener('resize', () => {{
             camera.aspect = container.clientWidth / container.clientHeight;
             camera.updateProjectionMatrix();
-            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setSize(container.clientWidth, container.clientHeight, false);
         }});
 
         const raycaster = new THREE.Raycaster();
