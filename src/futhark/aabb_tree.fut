@@ -48,32 +48,50 @@ def next_box_subtree [k] (p: vec3) (tree: [k]aabb) (node: i64): i64 =
       in if cur == first then (0, other) else (parent, 0)
   in next
 
--- Requires the immutable result of build_aabb_tree from valid boxes.
-def nearest_box_in_tree [k] (p: vec3) (tree: [k]aabb): box_hit =
+-- Evaluator returns a point in the corresponding leaf box and its distance
+-- from p. With the lower-bound contract this traversal serves multiple
+-- abstract primitives without duplicating the stackless walk.
+def search_aabb_tree [k] (p: vec3) (tree: [k]aabb)
+    (evaluate: i64 -> (vec3, f64)): (vec3, box_hit) =
   let m = k / 2
-  in if m == 0 || !(box_query_coord p) then no_box_hit
+  in if m == 0 || !(box_query_coord p) then (p, no_box_hit)
      else
-       let seed = point_aabb_dist p tree[m]
-       let (_, idx, dist, evaluations, visits) =
-         loop (node, idx, dist, evaluations, visits) = (1i64, 0i64, seed, 1i64, 0i64)
+       let (seed_q, seed_d) = evaluate 0
+       let (_, idx, q, dist, evaluations, visits) =
+         loop (node, idx, q, dist, evaluations, visits) =
+           (1i64, 0i64, seed_q, seed_d, 1i64, 0i64)
          while node != 0 do
            let visits = visits+1
            let box = tree[node]
            let bound = point_aabb_lower_bound p box
            in if bound > dist then
-                (next_box_subtree p tree node, idx, dist, evaluations, visits)
+                (next_box_subtree p tree node, idx, q, dist, evaluations, visits)
               else if node < m then
-                (nearer_child p tree node, idx, dist, evaluations, visits)
+                (nearer_child p tree node, idx, q, dist, evaluations, visits)
               else
                 let leaf = node-m
                 let next = next_box_subtree p tree node
-                in if leaf == 0 then (next, idx, dist, evaluations, visits)
+                in if leaf == 0 then (next, idx, q, dist, evaluations, visits)
                    else
-                     let d = point_aabb_dist p box
+                     let (candidate_q, d) = evaluate leaf
                      let better = d < dist || (d == dist && leaf < idx)
                      in (next, if better then leaf else idx,
+                         if better then candidate_q else q,
                          if better then d else dist, evaluations+1, visits)
-       in {index = idx, distance = dist, leaf_evaluations = evaluations, node_visits = visits}
+       in (q, {index = idx, distance = dist, leaf_evaluations = evaluations, node_visits = visits})
+
+def clamp_to_aabb (p: vec3) (b: aabb): vec3 =
+  ( f64.max b.min_pt.0 (f64.min b.max_pt.0 p.0)
+  , f64.max b.min_pt.1 (f64.min b.max_pt.1 p.1)
+  , f64.max b.min_pt.2 (f64.min b.max_pt.2 p.2)
+  )
+
+def nearest_box_in_tree [k] (p: vec3) (tree: [k]aabb): box_hit =
+  let m = k / 2
+  let (_, hit) = search_aabb_tree p tree (\i ->
+    let box = tree[m+i]
+    in (clamp_to_aabb p box, point_aabb_dist p box))
+  in hit
 
 -- Construct once and reuse across all independent point queries.
 def nearest_aabbs [n] [m] (points: [n]vec3) (boxes: [m]aabb): [n]box_hit =
