@@ -25,4 +25,9 @@ def check_midpoint_range: bool =
      f64.abs (c.1 / (-1.3e308) - 1.0) < 1e-14 && c.2 == 0.0 &&
      point_inside_aabb c b
 
-entry main: bool = check_empty_identity && check_norm_range && check_midpoint_range
+def check_lower_bound: bool =
+  let box = aabb_make (-1.0, -2.0, -3.0) (1.0, 2.0, 3.0)
+  let pts = [(0.0,0.0,0.0), (2.0,4.0,6.0), (-2.0,-4.0,-6.0), (1e200,1e200,0.0)]
+  in all (\p -> point_aabb_lower_bound p box <= point_aabb_dist p box) pts
+
+entry main: bool = check_empty_identity && check_norm_range && check_midpoint_range && check_lower_bound
