@@ -48,6 +48,44 @@ jobs:
       - name: Execute Futhark Unit Test Suites
         run: make test-futhark
 
+      - name: Verify detached abstract geometry entry points
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/package_abstract_geometry.py "$RUNNER_TEMP/abstract-geometry.tar"
+          python3 tools/package_abstract_geometry.py "$RUNNER_TEMP/abstract-geometry-again.tar"
+          cmp "$RUNNER_TEMP/abstract-geometry.tar" "$RUNNER_TEMP/abstract-geometry-again.tar"
+          mkdir "$RUNNER_TEMP/isolated-geometry"
+          tar xf "$RUNNER_TEMP/abstract-geometry.tar" -C "$RUNNER_TEMP/isolated-geometry"
+          cd "$RUNNER_TEMP/isolated-geometry"
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          expected = json.loads(pathlib.Path("MANIFEST.json").read_text())
+          actual = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in pathlib.Path(".").rglob("*")
+                    if p.is_file() and p.name != "MANIFEST.json"}
+          assert actual == expected and len(actual) == 10
+          print("All ten abstract geometry source files exactly bound")
+          PY
+          python3 tools/package_abstract_geometry.py "$RUNNER_TEMP/abstract-geometry-relocated.tar"
+          cmp "$RUNNER_TEMP/abstract-geometry.tar" "$RUNNER_TEMP/abstract-geometry-relocated.tar"
+          futhark c src/futhark/aabb_tree.fut -o "$RUNNER_TEMP/abstract-boxes"
+          futhark c src/futhark/lattice_triangle_search.fut -o "$RUNNER_TEMP/abstract-triangles"
+          python3 tools/verify_abstract_geometry.py "$RUNNER_TEMP/abstract-boxes" "$RUNNER_TEMP/abstract-triangles" | tee "$RUNNER_TEMP/abstract-geometry-receipt.json"
+          python3 tools/verify_abstract_geometry.py "$RUNNER_TEMP/abstract-boxes" "$RUNNER_TEMP/abstract-triangles" > "$RUNNER_TEMP/abstract-geometry-again.json"
+          cmp "$RUNNER_TEMP/abstract-geometry-receipt.json" "$RUNNER_TEMP/abstract-geometry-again.json"
+          sha256sum "$RUNNER_TEMP/abstract-geometry.tar"
+          wc -c "$RUNNER_TEMP/abstract-geometry.tar"
+
+      - name: Preserve verified abstract geometry source and receipts
+        uses: actions/upload-artifact@v4
+        with:
+          name: abstract-geometry-source
+          path: |
+            ${{ runner.temp }}/abstract-geometry.tar
+            ${{ runner.temp }}/abstract-geometry-receipt.json
+          if-no-files-found: error
+
   c-native:
     name: Native C Build and Unit Test Matrix
     strategy:
