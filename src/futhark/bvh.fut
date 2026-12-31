@@ -1,9 +1,8 @@
 -- ============================================================================
--- Caliper Metrology Engine: Linear Bounding Volume Hierarchy (LBVH)
+-- Caliper: axis-aligned bounds and Morton spatial keys
 -- Module: bvh.fut
 --
--- Morton code spatial key generation (Z-order curve), Axis-Aligned Bounding Box
--- (AABB) hierarchy, and data-parallel spatial bounding queries for fast SDF evaluation.
+-- Morton code spatial key generation (Z-order curve) and axis-aligned bounds.
 -- ============================================================================
 
 import "math"
@@ -21,10 +20,12 @@ type aabb =
 def aabb_make (min_p: vec3) (max_p: vec3): aabb =
   { min_pt = min_p, max_pt = max_p }
 
+-- Identity for union over the whole finite binary64 coordinate domain.
 def aabb_empty: aabb =
-  { min_pt = ( 1e30,  1e30,  1e30)
-  , max_pt = (-1e30, -1e30, -1e30)
-  }
+  let largest = 1.7976931348623157e308
+  in { min_pt = (largest, largest, largest)
+     , max_pt = (-largest, -largest, -largest)
+     }
 
 def aabb_from_point (p: vec3): aabb =
   { min_pt = p, max_pt = p }
@@ -39,8 +40,16 @@ def aabb_union (b1: aabb) (b2: aabb): aabb =
   , max_pt = v3_max b1.max_pt b2.max_pt
   }
 
+-- For same-sign endpoints subtract before halving; for opposite signs
+-- the sum is already bounded. Neither path overflows for finite ordered bounds.
+def finite_midpoint (lo: f64) (hi: f64): f64 =
+  if lo < 0.0 && hi > 0.0 then (lo + hi) * 0.5
+  else lo + (hi - lo) * 0.5
+
 def aabb_center (box: aabb): vec3 =
-  v3_scale 0.5 (v3_add box.min_pt box.max_pt)
+  (finite_midpoint box.min_pt.0 box.max_pt.0,
+   finite_midpoint box.min_pt.1 box.max_pt.1,
+   finite_midpoint box.min_pt.2 box.max_pt.2)
 
 def aabb_extents (box: aabb): vec3 =
   v3_sub box.max_pt box.min_pt
@@ -51,14 +60,23 @@ def aabb_extents (box: aabb): vec3 =
 -- Used to aggressively prune distant BVH subtrees during nearest triangle queries.
 -- ----------------------------------------------------------------------------
 
-def point_aabb_dist_sq (p: vec3) (box: aabb): f64 =
+def point_aabb_delta (p: vec3) (box: aabb): vec3 =
   let dx = f64.max 0.0 (f64.max (box.min_pt.0 - p.0) (p.0 - box.max_pt.0))
   let dy = f64.max 0.0 (f64.max (box.min_pt.1 - p.1) (p.1 - box.max_pt.1))
   let dz = f64.max 0.0 (f64.max (box.min_pt.2 - p.2) (p.2 - box.max_pt.2))
-  in dx*dx + dy*dy + dz*dz
+  in (dx, dy, dz)
+
+-- Squared distance may legitimately under/overflow even when distance fits.
+def point_aabb_dist_sq (p: vec3) (box: aabb): f64 =
+  v3_norm_sq (point_aabb_delta p box)
 
 def point_aabb_dist (p: vec3) (box: aabb): f64 =
-  f64.sqrt (point_aabb_dist_sq p box)
+  v3_norm (point_aabb_delta p box)
+
+-- Conservative L-infinity distance; avoids the square/root round trip.
+def point_aabb_lower_bound (p: vec3) (box: aabb): f64 =
+  let (dx, dy, dz) = point_aabb_delta p box
+  in f64.max dx (f64.max dy dz)
 
 def point_inside_aabb (p: vec3) (box: aabb): bool =
   p.0 >= box.min_pt.0 && p.0 <= box.max_pt.0 &&
