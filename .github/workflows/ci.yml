@@ -78,7 +78,7 @@ jobs:
           wc -c "$RUNNER_TEMP/abstract-geometry.tar"
 
       - name: Preserve verified abstract geometry source and receipts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: abstract-geometry-source
           path: |
